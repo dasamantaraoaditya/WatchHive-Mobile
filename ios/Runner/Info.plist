@@ -54,6 +54,8 @@
 	<false/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
+		<string>instagram-stories</string>
+		<string>instagram</string>
 		<string>nflx</string>
 		<string>primevideo</string>
 		<string>aiv</string>

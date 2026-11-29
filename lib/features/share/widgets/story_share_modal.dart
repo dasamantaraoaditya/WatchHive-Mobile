@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/config/web_urls.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/instagram_share_helper.dart';
 import '../../../shared/widgets/wh_alert.dart';
 import '../../../shared/widgets/wh_button.dart';
 import 'instagram_story_card.dart';
@@ -168,17 +169,40 @@ class _StoryShareModalState extends State<StoryShareModal> {
 
       if (!mounted) return;
 
-      // Invoke system share sheet with image file (supports Instagram Stories, Feed, Chats, etc.)
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/png', name: 'watchershive_${widget.title}.png')],
-        text: _shareText,
-        subject: 'WatchersHive: ${widget.title}',
-      );
+      bool sharedDirectly = false;
+      if (Platform.isIOS) {
+        final bool hasInstagram = await InstagramShareHelper.isInstagramInstalled();
+        if (hasInstagram) {
+          sharedDirectly = await InstagramShareHelper.shareToStoriesOnIos(
+            pngBytes: pngBytes,
+            contentUrl: _movieUrl,
+          );
+        }
+      }
+
+      if (!sharedDirectly) {
+        if (!mounted) return;
+        final box = context.findRenderObject() as RenderBox?;
+        final originRect = box != null ? (box.localToGlobal(Offset.zero) & box.size) : null;
+
+        // Fallback: invoke system share sheet.
+        // NOTE: On iOS, passing text alongside an image causes UIActivityViewController
+        // to filter out media-only extensions (Instagram, Photos, etc.).
+        // We pass text: null on iOS to preserve full app compatibility.
+        await Share.shareXFiles(
+          [XFile(file.path, mimeType: 'image/png', name: 'watchershive_${widget.title}.png')],
+          text: Platform.isIOS ? null : _shareText,
+          subject: 'WatchersHive: ${widget.title}',
+          sharePositionOrigin: originRect,
+        );
+      }
 
       if (mounted) {
         WHAlert.showSuccess(
           context,
-          'Link copied! In Instagram, tap Sticker 🔗 -> LINK to paste your WatchersHive link.',
+          sharedDirectly
+              ? 'Opening Instagram Stories! Link copied to clipboard 📋'
+              : 'Link copied! In Instagram, tap Sticker 🔗 -> LINK to paste your WatchersHive link.',
         );
       }
     } catch (e) {

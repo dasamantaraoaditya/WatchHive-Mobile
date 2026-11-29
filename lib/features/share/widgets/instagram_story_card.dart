@@ -92,14 +92,14 @@ class InstagramStoryCard extends StatelessWidget {
         builder: (context, constraints) {
           final cardHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : 568.8;
 
-          // Instagram Story Standard UI/UX Safe Zones:
-          // Top Safe Margin: ~13.8% of canvas height (e.g. ~78 pt on 568.8 pt canvas, ~88 pt on 640 pt canvas)
+          // Instagram Story Standard UI/UX Safe Zones (Optimal for iOS & Android Stories):
+          // Top Safe Margin: ~17.5% of canvas height (e.g. ~100 pt on 568.8 pt canvas, ~112 pt on 640 pt canvas)
           // completely clears Instagram's native top overlay: status bar, story progress segments,
-          // user profile picture, account handle, and the close 'X' button.
-          // Bottom Safe Margin: ~11.8% of canvas height (e.g. ~67 pt on 568.8 pt canvas, ~75 pt on 640 pt canvas)
+          // user profile picture, account handle (e.g. @username), and the close 'X' button.
+          // Bottom Safe Margin: ~13.5% of canvas height (e.g. ~77 pt on 568.8 pt canvas, ~86 pt on 640 pt canvas)
           // completely clears Instagram's native bottom "Send message..." reply bar and reaction icons.
-          final topSafeMargin = cardHeight * 0.138;
-          final bottomSafeMargin = cardHeight * 0.118;
+          final topSafeMargin = cardHeight * 0.175;
+          final bottomSafeMargin = cardHeight * 0.135;
           final hasReview = shareMode == StoryShareMode.logged &&
               review != null &&
               review!.trim().isNotEmpty;
@@ -201,55 +201,45 @@ class InstagramStoryCard extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // Top Bar: Elevated Frosted WatchersHive Brand & Context Status
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.95),
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(
-                                color: AppColors.primary.withValues(alpha: 0.45),
-                                width: 1.2,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.06),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
+                      // Top Status Capsule (Strictly within Safe Zones: Centered & safely below Instagram's account handle & close button)
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.45),
+                              width: 1.2,
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                // WatchersHive Brand Logo & Name
-                                const Flexible(
-                                  child: WHBrandLogo(
-                                    logoSize: 22,
-                                    fontSize: 15.5,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Context-Specific Status Pill (🍿 JUST WATCHED / 📺 WATCHING / 🎬 DISCOVER)
+                              _buildStatusPill(),
+
+                              if (_shouldShowAttribution) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  width: 4,
+                                  height: 4,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-
-                                // Context-Specific Status Pill
-                                _buildStatusPill(),
-                              ],
-                            ),
-                          ),
-
-                          // User attribution if relevant to mode
-                          if (_shouldShowAttribution) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
                                 if (userAvatarUrl != null && userAvatarUrl!.trim().isNotEmpty) ...[
                                   CircleAvatar(
-                                    radius: 8.5,
+                                    radius: 7.5,
                                     backgroundImage: CachedNetworkImageProvider(
                                       ApiEndpoints.resolveAvatarUrl(userAvatarUrl),
                                     ),
@@ -262,18 +252,18 @@ class InstagramStoryCard extends StatelessWidget {
                                     _attributionText,
                                     style: const TextStyle(
                                       fontFamily: 'Inter',
-                                      fontSize: 11,
+                                      fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
-                                      color: AppColors.textSecondary,
+                                      color: AppColors.textPrimary,
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ],
-                            ),
-                          ],
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
 
                     // Center Hero: Big Movie Banner + Good-Length Poster + Title + Ratings & Review in the bottom
@@ -539,150 +529,181 @@ class InstagramStoryCard extends StatelessWidget {
 
                     // Bottom Link & QR Card (High-Conversion WatchersHive App Discovery Card)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.55),
-                          width: 1.4,
+                          color: AppColors.primary.withValues(alpha: 0.65),
+                          width: 1.5,
                         ),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 14,
+                            blurRadius: 16,
                             offset: const Offset(0, 4),
                           ),
                           BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            blurRadius: 10,
+                            color: AppColors.primary.withValues(alpha: 0.18),
+                            blurRadius: 12,
                             spreadRadius: 1,
                           ),
                         ],
                       ),
-                      child: Row(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Scannable Hive QR Code
-                          Container(
-                            padding: const EdgeInsets.all(3.5),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(9),
-                              border: Border.all(
-                                color: AppColors.primary.withValues(alpha: 0.45),
-                                width: 1,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.12),
-                                  blurRadius: 6,
+                          // 1. Prominent WatchersHive Brand Header (Ensures high visibility, brand curiosity & clicks)
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              const Flexible(
+                                child: WHBrandLogo(
+                                  logoSize: 20,
+                                  fontSize: 15,
                                 ),
-                              ],
-                            ),
-                            child: QrImageView(
-                              data: _movieUrl,
-                              version: QrVersions.auto,
-                              size: 46,
-                              backgroundColor: Colors.white,
-                              eyeStyle: const QrEyeStyle(
-                                eyeShape: QrEyeShape.square,
-                                color: Color(0xFF2D2926),
                               ),
-                              dataModuleStyle: const QrDataModuleStyle(
-                                dataModuleShape: QrDataModuleShape.square,
-                                color: Color(0xFF2D2926),
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryLight.withValues(alpha: 0.45),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: AppColors.primary.withValues(alpha: 0.4),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: const Text(
+                                  'CINEMA TRACKER',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.4,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(height: 8),
 
-                          // Text & CTA details
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.hive_rounded,
-                                      size: 13,
-                                      color: AppColors.primaryDark,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        _bottomCtaHeading,
-                                        style: const TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w900,
-                                          color: AppColors.textPrimary,
-                                          letterSpacing: -0.2,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                          // 2. Interactive Discovery Row: QR Code + CTA Details
+                          Row(
+                            children: [
+                              // Scannable Hive QR Code
+                              Container(
+                                padding: const EdgeInsets.all(3.5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(9),
+                                  border: Border.all(
+                                    color: AppColors.primary.withValues(alpha: 0.45),
+                                    width: 1,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary.withValues(alpha: 0.12),
+                                      blurRadius: 6,
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 3),
-
-                                // High-Contrast Action Pill (Golden Contrast Rule: Charcoal text on Honey Gold)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(6),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: AppColors.primaryDark.withValues(alpha: 0.25),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 1),
-                                      ),
-                                    ],
+                                child: QrImageView(
+                                  data: _movieUrl,
+                                  version: QrVersions.auto,
+                                  size: 46,
+                                  backgroundColor: Colors.white,
+                                  eyeStyle: const QrEyeStyle(
+                                    eyeShape: QrEyeShape.square,
+                                    color: Color(0xFF2D2926),
                                   ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          _shortDisplayUrl,
-                                          style: const TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w900,
-                                            color: Color(0xFF262626), // Charcoal Black per Golden Contrast Rule
-                                            letterSpacing: 0.2,
+                                  dataModuleStyle: const QrDataModuleStyle(
+                                    dataModuleShape: QrDataModuleShape.square,
+                                    color: Color(0xFF2D2926),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+
+                              // Text & CTA details
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _bottomCtaHeading,
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppColors.textPrimary,
+                                        letterSpacing: -0.2,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 3),
+
+                                    // High-Contrast Action Pill (Golden Contrast Rule: Charcoal text on Honey Gold)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        borderRadius: BorderRadius.circular(6),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: AppColors.primaryDark.withValues(alpha: 0.25),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 1),
                                           ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                        ],
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 11,
-                                        color: Color(0xFF262626),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              _shortDisplayUrl,
+                                              style: const TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: Color(0xFF262626), // Charcoal Black per Golden Contrast Rule
+                                                letterSpacing: 0.2,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 11,
+                                            color: Color(0xFF262626),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
+                                    ),
+                                    const SizedBox(height: 3),
 
-                                const Text(
-                                  'Tap Link sticker or scan QR to view on WatchersHive',
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 8.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textMuted,
-                                    letterSpacing: 0.1,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                    const Text(
+                                      'Tap Link sticker or scan QR to get app',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 8.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textMuted,
+                                        letterSpacing: 0.1,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
