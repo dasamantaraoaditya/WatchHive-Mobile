@@ -7,8 +7,22 @@ import 'package:watchhive_mobile/shared/models/models.dart';
 import 'package:watchhive_mobile/shared/models/user.dart';
 
 class MockSearchRepository implements SearchRepository {
+  final List<({bool refresh, List<String> excludeIds})> calls = [];
+  List<User> Function({required bool refresh, required List<String> excludeIds})?
+      onGetSuggestedUsers;
+
   @override
-  Future<List<User>> getSuggestedUsers() async => [];
+  Future<List<User>> getSuggestedUsers({
+    int limit = 20,
+    bool refresh = false,
+    List<String> excludeIds = const [],
+  }) async {
+    calls.add((refresh: refresh, excludeIds: excludeIds));
+    if (onGetSuggestedUsers != null) {
+      return onGetSuggestedUsers!(refresh: refresh, excludeIds: excludeIds);
+    }
+    return [];
+  }
 
   @override
   Future<List<MediaResult>> searchMedia(String query, {String? type}) async => [];
@@ -100,6 +114,68 @@ void main() {
 
       // Verify Section Header
       expect(find.text('Suggested Friends'), findsOneWidget);
+    });
+
+    testWidgets('Tapping Refresh passes refresh=true and excludeIds and shows new suggestions',
+        (tester) async {
+      final batch1 = List.generate(
+        5,
+        (i) => User(
+          id: 'u-${i + 1}',
+          username: 'cinephile_${i + 1}',
+          displayName: 'Cinephile ${i + 1}',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+      final batch2 = List.generate(
+        5,
+        (i) => User(
+          id: 'u-${i + 6}',
+          username: 'cinephile_${i + 6}',
+          displayName: 'Cinephile ${i + 6}',
+          createdAt: DateTime(2026, 1, 1),
+        ),
+      );
+
+      final repo = MockSearchRepository()
+        ..onGetSuggestedUsers = ({required refresh, required excludeIds}) {
+          if (!refresh) return batch1;
+          return batch2;
+        };
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: AddFriendsSheet(user: testUser),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cinephile 1'), findsOneWidget);
+      expect(find.text('Cinephile 6'), findsNothing);
+      expect(repo.calls.length, 1);
+      expect(repo.calls.first.refresh, isFalse);
+
+      // Tap Refresh
+      final refreshButton = find.text('Refresh');
+      await tester.ensureVisible(refreshButton);
+      await tester.tap(refreshButton);
+      await tester.pumpAndSettle();
+
+      expect(repo.calls.length, 2);
+      expect(repo.calls.last.refresh, isTrue);
+      expect(
+        repo.calls.last.excludeIds,
+        containsAll(['u-1', 'u-2', 'u-3', 'u-4', 'u-5']),
+      );
+      expect(find.text('Cinephile 6'), findsOneWidget);
+      expect(find.text('Cinephile 1'), findsNothing);
     });
   });
 }

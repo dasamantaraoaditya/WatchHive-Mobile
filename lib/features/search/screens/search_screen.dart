@@ -46,6 +46,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   List<User> _userResults = [];
   List<MediaResult> _discoveryMedia = [];
   List<User> _suggestedUsers = [];
+  final Set<String> _seenSuggestedIds = {};
   List<Map<String, dynamic>> _communityBuzz = [];
   List<String> _recentSearches = [];
 
@@ -161,11 +162,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     }
   }
 
-  Future<void> _loadSuggestedUsers() async {
+  Future<void> _loadSuggestedUsers({bool refresh = false}) async {
+    if (refresh && mounted) {
+      setState(() => _isSuggestedUsersLoading = true);
+    }
     try {
-      final results =
-          await ref.read(searchRepositoryProvider).getSuggestedUsers();
+      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers(
+            refresh: refresh,
+            excludeIds: refresh ? _seenSuggestedIds.toList() : const [],
+          );
       if (mounted) {
+        final ids = results.map((u) => u.id).toList();
+        final hasUnseen = ids.any((id) => !_seenSuggestedIds.contains(id));
+        if (!hasUnseen) {
+          _seenSuggestedIds
+            ..clear()
+            ..addAll(ids);
+        } else {
+          _seenSuggestedIds.addAll(ids);
+        }
         setState(() {
           _suggestedUsers = results;
           _isSuggestedUsersLoading = false;
@@ -446,7 +461,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                         isDiscoveryLoading: _isDiscoveryLoading,
                         isSuggestedUsersLoading: _isSuggestedUsersLoading,
                         onFilterChanged: _loadDiscoveryMedia,
-                        onRefreshUsers: _loadSuggestedUsers,
+                        onRefreshUsers: () => _loadSuggestedUsers(refresh: true),
                         onSelectRecentSearch: _selectSearchTerm,
                         onRemoveRecentSearch: (query) async {
                           await ref
@@ -960,22 +975,52 @@ class _DiscoveryView extends StatelessWidget {
 
         // 2. Suggested Friends & People Section
         if (suggestedUsers.isNotEmpty || isSuggestedUsersLoading) ...[
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
             sliver: SliverToBoxAdapter(
               child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(Icons.stars_rounded, color: AppColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Friends & People to Follow',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
+                  const Row(
+                    children: [
+                      Icon(Icons.stars_rounded, color: AppColors.primary, size: 20),
+                      SizedBox(width: 8),
+                      Text(
+                        'Friends & People to Follow',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
                   ),
+                  if (!isSuggestedUsersLoading && suggestedUsers.isNotEmpty)
+                    InkWell(
+                      onTap: onRefreshUsers,
+                      borderRadius: BorderRadius.circular(8),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.refresh_rounded,
+                                size: 15, color: AppColors.textMuted),
+                            SizedBox(width: 4),
+                            Text(
+                              'Refresh',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

@@ -72,12 +72,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     }
   }
 
-  Future<void> _fetchSuggestedFriends() async {
+  final Set<String> _seenSuggestedIds = {};
+
+  Future<void> _fetchSuggestedFriends({bool refresh = false}) async {
     if (_isLoadingSuggested) return;
     _isLoadingSuggested = true;
     try {
-      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers();
+      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers(
+            refresh: refresh,
+            excludeIds: refresh ? _seenSuggestedIds.toList() : const [],
+          );
       if (mounted) {
+        final ids = results.map((u) => u.id).toList();
+        final hasUnseen = ids.any((id) => !_seenSuggestedIds.contains(id));
+        if (!hasUnseen) {
+          _seenSuggestedIds
+            ..clear()
+            ..addAll(ids);
+        } else {
+          _seenSuggestedIds.addAll(ids);
+        }
         setState(() {
           _suggestedUsers = results;
           _isLoadingSuggested = false;
@@ -308,6 +322,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
             onRefresh: () async {
               HapticFeedback.lightImpact();
               await ref.read(feedProvider.notifier).loadFeed(isRefresh: true);
+              final user = ref.read(authStateProvider).value?.user;
+              if (!_isFriendsBannerDismissed &&
+                  user != null &&
+                  user.followingCount == 0) {
+                await _fetchSuggestedFriends(refresh: true);
+              }
             },
             child: CustomScrollView(
               controller: _scrollController,

@@ -83,7 +83,12 @@ class MockTrendingSearchRepository implements SearchRepository {
   Future<List<User>> searchUsers(String query) async => [];
 
   @override
-  Future<List<User>> getSuggestedUsers() async => [];
+  Future<List<User>> getSuggestedUsers({
+    int limit = 20,
+    bool refresh = false,
+    List<String> excludeIds = const [],
+  }) async =>
+      [];
 
   @override
   Future<List<Map<String, dynamic>>> getCommunityTrending() async => [
