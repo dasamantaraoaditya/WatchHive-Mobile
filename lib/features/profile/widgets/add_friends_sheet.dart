@@ -41,18 +41,31 @@ class _AddFriendsSheetState extends ConsumerState<AddFriendsSheet> {
   bool _isLoadingSuggestions = true;
   final Map<String, bool> _followingMap = {};
   final Map<String, bool> _loadingFollowMap = {};
+  final Set<String> _seenSuggestedIds = {};
 
   @override
   void initState() {
     super.initState();
-    _loadSuggestedUsers();
+    _loadSuggestedUsers(refresh: false);
   }
 
-  Future<void> _loadSuggestedUsers() async {
+  Future<void> _loadSuggestedUsers({bool refresh = false}) async {
     setState(() => _isLoadingSuggestions = true);
     try {
-      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers();
+      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers(
+            refresh: refresh,
+            excludeIds: refresh ? _seenSuggestedIds.toList() : const [],
+          );
       if (mounted) {
+        final visibleIds = results.take(5).map((u) => u.id).toList();
+        final hasUnseen = visibleIds.any((id) => !_seenSuggestedIds.contains(id));
+        if (!hasUnseen) {
+          _seenSuggestedIds
+            ..clear()
+            ..addAll(visibleIds);
+        } else {
+          _seenSuggestedIds.addAll(visibleIds);
+        }
         setState(() {
           _suggestedUsers = results;
           _isLoadingSuggestions = false;
@@ -310,22 +323,26 @@ class _AddFriendsSheetState extends ConsumerState<AddFriendsSheet> {
                       ],
                     ),
                     if (!_isLoadingSuggestions)
-                      GestureDetector(
-                        onTap: _loadSuggestedUsers,
-                        child: const Row(
-                          children: [
-                            Icon(Icons.refresh_rounded, size: 14, color: AppColors.textMuted),
-                            SizedBox(width: 4),
-                            Text(
-                              'Refresh',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textMuted,
+                      InkWell(
+                        onTap: () => _loadSuggestedUsers(refresh: true),
+                        borderRadius: BorderRadius.circular(8),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(Icons.refresh_rounded, size: 14, color: AppColors.textMuted),
+                              SizedBox(width: 4),
+                              Text(
+                                'Refresh',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textMuted,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                   ],
@@ -335,10 +352,38 @@ class _AddFriendsSheetState extends ConsumerState<AddFriendsSheet> {
 
                 // Suggested Cinephiles List
                 if (_isLoadingSuggestions)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: WHBeeSpinner(size: 24),
+                  WHSkeleton(
+                    child: Column(
+                      children: List.generate(
+                        3,
+                        (_) => Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: const Row(
+                            children: [
+                              WHSkeletonBox(width: 40, height: 40, shape: BoxShape.circle),
+                              SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    WHSkeletonBox(width: 120, height: 12),
+                                    SizedBox(height: 6),
+                                    WHSkeletonBox(width: 80, height: 10),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              WHSkeletonBox(width: 72, height: 32, borderRadius: 10),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   )
                 else if (_suggestedUsers == null || _suggestedUsers!.isEmpty)
