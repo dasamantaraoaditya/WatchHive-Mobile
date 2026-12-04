@@ -435,6 +435,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                             isLiked: isLiked,
                             isOwnEntry: currentUser?.id == entry.userId,
                             onLike: () => ref.read(feedProvider.notifier).toggleLike(entry.id),
+                            onDismiss: (entry.isNews || entry.isSuggestion)
+                                ? () => ref.read(feedProvider.notifier).dismissEditorialItem(entry.id)
+                                : null,
                             onCommentTap: () => CommentsSheet.show(
                               context,
                               entryId: entry.id,

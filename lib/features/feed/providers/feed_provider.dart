@@ -82,11 +82,15 @@ final feedRefreshTriggerProvider = StateProvider<int>((ref) => 0);
 ///    at the top of the feed when user posts exist.
 /// 4. Recommendations are smoothly mixed up / interleaved into the feed (every 2-3 user posts).
 /// 5. If only recommendations exist (e.g. fresh user with 0 posts and 0 follows),
-///    recommendations are displayed.
+/// 3. Hive recommendations & editorial news ([isSuggestion] / [isNews] / [user] == null)
+///    are NEVER placed above user activity posts. When interleaving alongside friend posts,
+///    news and suggestions alternate conservatively without flooding the feed.
 List<Entry> mixFeedEntries(List<Entry> entries) {
   final userEntries = <Entry>[];
-  final recommendations = <Entry>[];
+  final newsItems = <Entry>[];
+  final suggestionItems = <Entry>[];
   final seenIds = <String>{};
+  final seenEditorialTmdbIds = <int>{};
 
   for (final entry in entries) {
     if (entry.isImported || entry.tags.contains('imported')) {
@@ -97,18 +101,52 @@ List<Entry> mixFeedEntries(List<Entry> entries) {
       continue;
     }
 
-    final isRec = entry.isSuggestion || entry.type == 'SUGGESTION' || (entry.userId.isEmpty && entry.user == null);
+    final isNewsItem = entry.isNews || entry.type == 'NEWS';
+    final isRec = isNewsItem ||
+        entry.isSuggestion ||
+        entry.type == 'SUGGESTION' ||
+        (entry.userId.isEmpty && entry.user == null);
+
     if (isRec) {
-      recommendations.add(entry);
+      if (entry.tmdbId > 0 && !seenEditorialTmdbIds.add(entry.tmdbId)) {
+        continue;
+      }
+      if (isNewsItem) {
+        newsItems.add(entry);
+      } else {
+        suggestionItems.add(entry);
+      }
     } else {
       userEntries.add(entry);
     }
   }
 
+  // Alternate news and suggestions evenly so neither editorial stream dominates
+  final recommendations = <Entry>[];
+  int nIdx = 0;
+  int sIdx = 0;
+  bool takeNewsFirst = true;
+  while (nIdx < newsItems.length || sIdx < suggestionItems.length) {
+    if (takeNewsFirst) {
+      if (nIdx < newsItems.length) {
+        recommendations.add(newsItems[nIdx++]);
+      } else if (sIdx < suggestionItems.length) {
+        recommendations.add(suggestionItems[sIdx++]);
+      }
+    } else {
+      if (sIdx < suggestionItems.length) {
+        recommendations.add(suggestionItems[sIdx++]);
+      } else if (nIdx < newsItems.length) {
+        recommendations.add(newsItems[nIdx++]);
+      }
+    }
+    takeNewsFirst = !takeNewsFirst;
+  }
+
   // User posts are ordered chronologically by activityDate descending (newest on top)
   userEntries.sort((a, b) => b.activityDate.compareTo(a.activityDate));
 
-  // If no user entries exist, show recommendations
+  // If no user entries exist, show alternating news + recommendations
   if (userEntries.isEmpty) {
     return recommendations;
   }
@@ -144,16 +182,31 @@ List<Entry> mixFeedEntries(List<Entry> entries) {
 class FeedNotifier extends StateNotifier<FeedState> {
   final FeedRepository _repo;
   static const _pageSize = 20;
+  final Set<String> _dismissedIds = {};
 
   FeedNotifier(this._repo) : super(const FeedState()) {
     _initFeed();
+  }
+
+  List<Entry> _filterDismissed(List<Entry> items) {
+    if (_dismissedIds.isEmpty) return items;
+    return items.where((e) => !(e.isNews || e.isSuggestion) || !_dismissedIds.contains(e.id)).toList();
+  }
+
+  void dismissEditorialItem(String entryId) {
+    if (entryId.isEmpty) return;
+    _dismissedIds.add(entryId);
+    state = state.copyWith(
+      entries: state.entries.where((e) => e.id != entryId).toList(),
+      pendingEntries: state.pendingEntries?.where((e) => e.id != entryId).toList(),
+    );
   }
 
   Future<void> _initFeed() async {
     try {
       final cached = await _repo.getCachedFeed();
       if (cached.isNotEmpty && state.entries.isEmpty) {
-        final mixed = mixFeedEntries(cached);
+        final mixed = _filterDismissed(mixFeedEntries(cached));
         final initialLiked = mixed.where((e) => e.isLiked).map((e) => e.id).toSet();
         state = state.copyWith(
           entries: mixed,
@@ -274,7 +327,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
     try {
       final result = await _repo.getFeed(limit: _pageSize, offset: 0);
-      final incoming = mixFeedEntries(result.entries);
+      final incoming = _filterDismissed(mixFeedEntries(result.entries));
       final initialLiked = incoming.where((e) => e.isLiked).map((e) => e.id).toSet();
 
       // If silent refresh and user is scrolled down into feed, don't disorient them:
@@ -324,7 +377,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
     state = state.copyWith(isLoadingMore: true);
     try {
       final result = await _repo.getFeed(limit: _pageSize, offset: state.entries.length);
-      final combined = mixFeedEntries([...state.entries, ...result.entries]);
+      final combined = _filterDismissed(mixFeedEntries([...state.entries, ...result.entries]));
       final moreLiked = result.entries.where((e) => e.isLiked).map((e) => e.id);
       state = state.copyWith(
         entries: combined,

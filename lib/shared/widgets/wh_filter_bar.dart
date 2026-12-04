@@ -86,9 +86,19 @@ class _WHFilterBarState extends State<WHFilterBar> {
 
   String _formatShortLabel(String label) {
     final lower = label.toLowerCase();
-    if (lower.contains('recently watched') || lower.contains('recent watch')) {
-      return 'Recent';
-    } else if (lower.contains('oldest watched') || lower.contains('oldest added') || lower.contains('oldest')) {
+    if (lower.contains('recently logged') || lower.contains('recent log')) {
+      return 'Recent Log';
+    } else if (lower.contains('oldest logged')) {
+      return 'Oldest Log';
+    } else if (lower.contains('recently watched') || lower.contains('recent watch')) {
+      return 'Recent Watch';
+    } else if (lower.contains('oldest watched')) {
+      return 'Oldest Watch';
+    } else if (lower.contains('newly added') || lower.contains('recently added') || lower.contains('newest')) {
+      return 'Newly Added';
+    } else if (lower.contains('oldest added')) {
+      return 'Oldest Added';
+    } else if (lower.contains('oldest')) {
       return 'Oldest';
     } else if (lower.contains('highest rated') || lower.contains('top rated')) {
       return 'Top Rated';
@@ -96,8 +106,6 @@ class _WHFilterBarState extends State<WHFilterBar> {
       return 'Lowest';
     } else if (lower.contains('recently suggested')) {
       return 'Recent';
-    } else if (lower.contains('recently added') || lower.contains('newest')) {
-      return 'Newest';
     } else if (lower.contains('a-z') || lower.contains('a to z')) {
       return 'A to Z';
     } else if (lower.contains('z-a') || lower.contains('z to a')) {
@@ -110,92 +118,97 @@ class _WHFilterBarState extends State<WHFilterBar> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            Row(
+      isScrollControlled: true,
+      builder: (ctx) => Material(
+        color: AppColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: Clip.antiAlias,
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.sort_rounded, size: 20, color: AppColors.primary),
-                const SizedBox(width: 8),
-                const Text(
-                  'SORT BY',
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.0,
-                    color: AppColors.textPrimary,
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-                const Spacer(),
-                if (widget.count != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '${widget.count} ${widget.countLabel}',
-                      style: const TextStyle(
+                Row(
+                  children: [
+                    const Icon(Icons.sort_rounded, size: 20, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'SORT BY',
+                      style: TextStyle(
                         fontFamily: 'Inter',
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryDark,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.0,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (widget.count != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${widget.count} ${widget.countLabel}',
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Divider(height: 1, color: AppColors.border),
+                const SizedBox(height: 8),
+                ...widget.sortOptions.map((opt) {
+                  final isSelected = opt.value == widget.sortBy;
+                  return ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    title: Text(
+                      opt.label,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                        color: isSelected ? AppColors.primaryDark : AppColors.textPrimary,
+                      ),
+                    ),
+                    trailing: isSelected
+                        ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20)
+                        : null,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    tileColor: isSelected ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      if (!isSelected) {
+                        widget.onSortChanged(opt.value);
+                      }
+                    },
+                  );
+                }),
               ],
             ),
-            const SizedBox(height: 12),
-            const Divider(height: 1, color: AppColors.border),
-            const SizedBox(height: 8),
-            ...widget.sortOptions.map((opt) {
-              final isSelected = opt.value == widget.sortBy;
-              return ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                title: Text(
-                  opt.label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                    color: isSelected ? AppColors.primaryDark : AppColors.textPrimary,
-                  ),
-                ),
-                trailing: isSelected
-                    ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20)
-                    : null,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                tileColor: isSelected ? AppColors.primary.withValues(alpha: 0.08) : Colors.transparent,
-                onTap: () {
-                  Navigator.pop(ctx);
-                  if (!isSelected) {
-                    widget.onSortChanged(opt.value);
-                  }
-                },
-              );
-            }),
-          ],
+          ),
         ),
       ),
     );

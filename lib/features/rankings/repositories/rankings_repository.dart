@@ -8,7 +8,7 @@ final rankingsRepositoryProvider = Provider<RankingsRepository>((ref) {
 
 class RankingsRepository {
   final ApiClient _api;
-  static final Map<String, ({String title, String? posterPath, String? releaseDate, double? voteAverage})> _tmdbCache = {};
+  static final Map<String, ({String title, String? posterPath, String? backdropPath, String? releaseDate, double? voteAverage})> _tmdbCache = {};
 
   RankingsRepository(this._api);
 
@@ -83,6 +83,7 @@ class RankingsRepository {
           return item.copyWith(
             title: item.title?.isNotEmpty == true && !item.title!.startsWith('Movie #') ? item.title : cached.title,
             posterPath: item.posterPath ?? cached.posterPath,
+            backdropPath: item.backdropPath ?? cached.backdropPath,
             releaseDate: item.releaseDate ?? cached.releaseDate,
             voteAverage: item.voteAverage ?? cached.voteAverage,
           );
@@ -106,12 +107,14 @@ class RankingsRepository {
               (tmdb['original_name'] as String?) ??
               'Media #${item.tmdbId}';
           final posterPath = (tmdb['poster_path'] as String?) ?? (tmdb['backdrop_path'] as String?);
+          final backdropPath = tmdb['backdrop_path'] as String?;
           final releaseDate = tmdb['release_date'] as String? ?? tmdb['first_air_date'] as String?;
           final voteAverage = (tmdb['vote_average'] as num?)?.toDouble();
 
           _tmdbCache[cacheKey] = (
             title: title,
             posterPath: posterPath,
+            backdropPath: backdropPath,
             releaseDate: releaseDate,
             voteAverage: voteAverage,
           );
@@ -119,6 +122,7 @@ class RankingsRepository {
           return item.copyWith(
             title: (item.title?.isNotEmpty == true && !item.title!.startsWith('Movie #') && !item.title!.startsWith('Media #')) ? item.title : title,
             posterPath: item.posterPath ?? posterPath,
+            backdropPath: item.backdropPath ?? backdropPath,
             releaseDate: item.releaseDate ?? releaseDate,
             voteAverage: item.voteAverage ?? voteAverage,
           );
@@ -231,6 +235,7 @@ class RankingsRepository {
               return item.copyWith(
                 title: item.title?.isNotEmpty == true && !item.title!.startsWith('Movie #') ? item.title : cached.title,
                 posterPath: item.posterPath ?? cached.posterPath,
+                backdropPath: item.backdropPath ?? cached.backdropPath,
                 releaseDate: item.releaseDate ?? cached.releaseDate,
                 voteAverage: item.voteAverage ?? cached.voteAverage,
               );
@@ -241,12 +246,14 @@ class RankingsRepository {
               final tmdb = res.data as Map<String, dynamic>? ?? {};
               final title = tmdb['title'] as String? ?? tmdb['name'] as String? ?? 'Media #${item.tmdbId}';
               final posterPath = tmdb['poster_path'] as String?;
+              final backdropPath = tmdb['backdrop_path'] as String?;
               final releaseDate = tmdb['release_date'] as String? ?? tmdb['first_air_date'] as String?;
               final voteAverage = (tmdb['vote_average'] as num?)?.toDouble();
 
               _tmdbCache[cacheKey] = (
                 title: title,
                 posterPath: posterPath,
+                backdropPath: backdropPath,
                 releaseDate: releaseDate,
                 voteAverage: voteAverage,
               );
@@ -254,6 +261,7 @@ class RankingsRepository {
               return item.copyWith(
                 title: (item.title?.isNotEmpty == true && !item.title!.startsWith('Movie #')) ? item.title : title,
                 posterPath: item.posterPath ?? posterPath,
+                backdropPath: item.backdropPath ?? backdropPath,
                 releaseDate: item.releaseDate ?? releaseDate,
                 voteAverage: item.voteAverage ?? voteAverage,
               );

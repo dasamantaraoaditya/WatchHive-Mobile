@@ -155,6 +155,8 @@ class ApiEndpoints {
   // Stats
   static const String stats = '/stats';
   static const String detailedStats = '/stats/detailed';
+  static const String yearReview = '/stats/year-review';
+  static String publicYearReview(String identifier) => '/stats/year-review/public/$identifier';
 
   // Data management
   static const String dataExport = '/data/export';

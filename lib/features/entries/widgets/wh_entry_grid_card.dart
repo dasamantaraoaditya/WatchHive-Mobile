@@ -25,6 +25,7 @@ class WHEntryGridCard extends ConsumerWidget {
   final double? rating; // User rating or TMDB vote_average
   final DateTime? watchedAt;
   final DateTime? startedAt;
+  final DateTime? loggedAt;
   final DateTime? addedAt;
   final DateTime? suggestedAt;
   final String? suggestedByUsername;
@@ -56,6 +57,7 @@ class WHEntryGridCard extends ConsumerWidget {
     this.rating,
     this.watchedAt,
     this.startedAt,
+    this.loggedAt,
     this.addedAt,
     this.suggestedAt,
     this.suggestedByUsername,
@@ -597,72 +599,110 @@ class WHEntryGridCard extends ConsumerWidget {
                     break;
                 }
 
-                final dateText = (mode == WHEntryCardMode.history && watchedAt == null)
-                    ? 'Watched'
-                    : (effectiveDate != null
-                        ? DateFormat('MMM d, yyyy').format(effectiveDate)
-                        : (year ?? 'Watched'));
+                final dateText = switch (mode) {
+                  WHEntryCardMode.history => watchedAt != null
+                      ? DateFormat('MMM d, yyyy').format(watchedAt!)
+                      : 'Date not set',
+                  WHEntryCardMode.watching => startedAt != null
+                      ? DateFormat('MMM d, yyyy').format(startedAt!)
+                      : 'Currently Watching',
+                  _ => effectiveDate != null
+                      ? DateFormat('MMM d, yyyy').format(effectiveDate)
+                      : (year ?? 'Watched'),
+                };
+
+                final showLoggedLine = (mode == WHEntryCardMode.history || mode == WHEntryCardMode.watching) &&
+                    loggedAt != null;
 
                 return Padding(
                   padding: const EdgeInsets.only(left: 10, right: 4, top: 4, bottom: 4),
                   child: Row(
                     children: [
-                      // Left info: Clean, prominent date with mode indicator icon
+                      // Left info: Watch/start date + location pill, plus compact logged timestamp
                       Expanded(
-                        child: Row(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              modeIcon,
-                              size: 13,
-                              color: modeIconColor,
-                            ),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(
-                                dateText,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  modeIcon,
+                                  size: 12,
+                                  color: modeIconColor,
                                 ),
-                              ),
-                            ),
-                            if (watchLocation != null && watchLocation!.trim().isNotEmpty) ...[
-                              const SizedBox(width: 5),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    PlatformBrandLogo(
-                                      platform: watchLocation!.trim(),
-                                      size: 11,
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    dateText,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
                                     ),
-                                    const SizedBox(width: 3),
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(maxWidth: 55),
-                                      child: Text(
-                                        watchLocation!.trim(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontFamily: 'Inter',
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF2D2926),
+                                  ),
+                                ),
+                                if (watchLocation != null && watchLocation!.trim().isNotEmpty) ...[
+                                  const SizedBox(width: 5),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        PlatformBrandLogo(
+                                          platform: watchLocation!.trim(),
+                                          size: 11,
                                         ),
+                                        const SizedBox(width: 3),
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(maxWidth: 55),
+                                          child: Text(
+                                            watchLocation!.trim(),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontFamily: 'Inter',
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF2D2926),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            if (showLoggedLine) ...[
+                              const SizedBox(height: 1.5),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.schedule_rounded, size: 10.5, color: AppColors.textMuted),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      'Logged ${DateFormat('MMM d · h:mm a').format(loggedAt!)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textMuted,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ],
                           ],

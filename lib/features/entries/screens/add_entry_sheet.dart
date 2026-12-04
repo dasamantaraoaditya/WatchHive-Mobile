@@ -92,6 +92,15 @@ class AddEntrySheet extends ConsumerStatefulWidget {
     this.onSuccess,
   });
 
+  /// Normalizes any prefill/raw media type variant ('movie', 'tv', 'TV_SHOW', etc.)
+  /// to canonical backend enum values: 'MOVIE', 'TV_SHOW', or 'EPISODE'.
+  static String normalizeEntryType(String? rawType) {
+    final t = (rawType ?? '').trim().toUpperCase();
+    if (t == 'TV' || t == 'TV_SHOW' || t == 'SERIES') return 'TV_SHOW';
+    if (t == 'EPISODE') return 'EPISODE';
+    return 'MOVIE';
+  }
+
   @override
   ConsumerState<AddEntrySheet> createState() => _AddEntrySheetState();
 }
@@ -176,6 +185,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
   List<MediaResult> _searchResults = [];
   bool _isSearching = false;
+  bool _showMediaPicker = false;
   MediaResult? _selectedMedia;
   Map<String, dynamic>? _mediaDetails;
 
@@ -221,6 +231,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
     _suggestedByFocusNode.addListener(() {
       if (_suggestedByFocusNode.hasFocus) {
+        if (!_showFriendPicker) {
+          setState(() => _showFriendPicker = true);
+        }
         if (_friendResults.isEmpty && !_isSearchingFriends) {
           _searchFriends('');
         }
@@ -230,6 +243,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
     _buddyFocusNode.addListener(() {
       if (_buddyFocusNode.hasFocus) {
+        if (!_showBuddyPicker) {
+          setState(() => _showBuddyPicker = true);
+        }
         if (_buddyResults.isEmpty && !_isSearchingBuddies) {
           _searchBuddies('');
         }
@@ -257,7 +273,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       _suggestorUsername = e.suggestedByUser?.username;
       _suggestorDisplayName = e.suggestedByUser?.displayName;
       _suggestorAvatar = e.suggestedByUser?.profilePictureUrl;
-      _type = e.type;
+      _type = AddEntrySheet.normalizeEntryType(e.type);
       _rating = e.rating ?? 0.0;
       _isRewatch = e.isRewatch;
       _isWatching = widget.prefillIsWatching ?? e.isWatching;
@@ -320,7 +336,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         _tmdbId = widget.prefillTmdbId!;
       }
       if (widget.prefillType != null) {
-        _type = widget.prefillType == 'tv' ? 'TV_SHOW' : widget.prefillType!;
+        _type = AddEntrySheet.normalizeEntryType(widget.prefillType);
       }
       if (widget.prefillSeason != null) {
         _selectedSeasons = <int>{widget.prefillSeason!};
@@ -662,10 +678,16 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
   Future<void> _searchMedia(String query) async {
     if (query.length < 2) {
-      setState(() => _searchResults = []);
+      setState(() {
+        _searchResults = [];
+        _showMediaPicker = false;
+      });
       return;
     }
-    setState(() => _isSearching = true);
+    setState(() {
+      _isSearching = true;
+      _showMediaPicker = true;
+    });
     try {
       final results = await ref.read(searchRepositoryProvider).searchMedia(query);
       if (results.isNotEmpty) {
@@ -1020,6 +1042,13 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     if (_watchedDate.isAfter(now)) {
       _watchedDate = now;
     }
+    if (_startedAt != null && _startedAt!.isAfter(now)) {
+      _startedAt = now;
+    }
+    if (!_isWatching && _hasWatchedDate && _startedAt != null && _startedAt!.isAfter(_watchedDate)) {
+      _startedAt = _watchedDate;
+    }
+    final normalizedType = AddEntrySheet.normalizeEntryType(_type);
     setState(() => _isLoading = true);
     try {
       final poster = _selectedMedia?.posterPath ??
@@ -1032,16 +1061,16 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       final data = {
         'tmdbId': _tmdbId > 0 ? _tmdbId : (_selectedMedia?.id ?? 0),
         'title': title,
-        'type': _type,
+        'type': normalizedType,
         if (_rating > 0) 'rating': (_rating.clamp(0.5, 10.0) * 10).round() / 10,
         if (_reviewController.text.trim().isNotEmpty) 'review': _reviewController.text.trim(),
         'isRewatch': _isRewatch,
         'isWatching': _isWatching,
         'postToFeed': _postToFeed,
-        if (_type == 'TV_SHOW' && _selectedSeasons.isNotEmpty) ...{
+        if (normalizedType == 'TV_SHOW' && _selectedSeasons.isNotEmpty) ...{
           'currentSeason': _currentSeason,
           'seasons': (_selectedSeasons.toList()..sort()),
-        } else if (_type == 'TV_SHOW') ...{
+        } else if (normalizedType == 'TV_SHOW') ...{
           'currentSeason': null,
           'seasons': null,
         },
@@ -1051,7 +1080,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           'watchedAt': (_hasStartedDate && _startedAt != null)
               ? (_hasStartedTime
                   ? _startedAt!.toUtc().toIso8601String()
-                  : DateFormat('yyyy-MM-dd').format(_startedAt!))
+                  : DateFormat('yyyy-MM-dd', 'en_US').format(_startedAt!))
               : null,
           if (!_hasStartedDate || _startedAt == null) ...{
             'unspecifiedDate': true,
@@ -1060,24 +1089,24 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           } else ...{
             'startedAt': _hasStartedTime
                 ? _startedAt!.toUtc().toIso8601String()
-                : DateFormat('yyyy-MM-dd').format(_startedAt!),
+                : DateFormat('yyyy-MM-dd', 'en_US').format(_startedAt!),
             'unspecifiedStartDate': false,
           },
         } else ...{
           'watchedAt': _hasWatchedDate
               ? (_hasWatchedTime
                   ? _watchedDate.toUtc().toIso8601String()
-                  : DateFormat('yyyy-MM-dd').format(_watchedDate))
+                  : DateFormat('yyyy-MM-dd', 'en_US').format(_watchedDate))
               : null,
           if (!_hasWatchedDate) 'unspecifiedDate': true,
           if (_hasWatchedDate)
             'completedAt': _hasWatchedTime
                 ? _watchedDate.toUtc().toIso8601String()
-                : DateFormat('yyyy-MM-dd').format(_watchedDate),
+                : DateFormat('yyyy-MM-dd', 'en_US').format(_watchedDate),
           if (_hasStartedDate && _startedAt != null)
             'startedAt': _hasStartedTime
                 ? _startedAt!.toUtc().toIso8601String()
-                : DateFormat('yyyy-MM-dd').format(_startedAt!)
+                : DateFormat('yyyy-MM-dd', 'en_US').format(_startedAt!)
           else ...{
             'startedAt': null,
             'unspecifiedStartDate': true,
@@ -1582,6 +1611,11 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                   focusNode: _searchFocusNode,
                                   textInputAction: TextInputAction.search,
                                   style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.textPrimary),
+                                  onTap: () {
+                                    if (_searchResults.isNotEmpty && !_showMediaPicker) {
+                                      setState(() => _showMediaPicker = true);
+                                    }
+                                  },
                                   onChanged: (val) {
                                     _mediaDebounce?.cancel();
                                     _mediaDebounce = Timer(const Duration(milliseconds: 250), () => _searchMedia(val));
@@ -1593,7 +1627,14 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                     suffixIcon: _isSearching
                                         ? const Padding(padding: EdgeInsets.all(12), child: WHBeeSpinner(size: 16))
                                         : _searchController.text.isNotEmpty
-                                            ? IconButton(icon: const Icon(Icons.clear_rounded, size: 18, color: AppColors.textMuted), onPressed: () => setState(() { _searchController.clear(); _searchResults.clear(); }))
+                                            ? IconButton(
+                                                icon: const Icon(Icons.clear_rounded, size: 18, color: AppColors.textMuted),
+                                                onPressed: () => setState(() {
+                                                  _searchController.clear();
+                                                  _searchResults.clear();
+                                                  _showMediaPicker = false;
+                                                }),
+                                              )
                                             : null,
                                     border: InputBorder.none,
                                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -1603,12 +1644,17 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                               if (_isSearching) ...[
                                 const SizedBox(height: 8),
                                 const WHSkeletonMediaSearchList(count: 3),
-                              ] else if (_searchResults.isNotEmpty) ...[
+                              ] else if (_showMediaPicker && _searchResults.isNotEmpty) ...[
                                 const SizedBox(height: 8),
-                                Container(
-                                  decoration: BoxDecoration(color: AppColors.surfaceElevated, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.border), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 14, offset: const Offset(0, 6))]),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(18),
+                                WHDropdownCard(
+                                  headerLabel: 'Search Results',
+                                  borderRadius: 18,
+                                  maxHeight: 320,
+                                  onClose: () {
+                                    setState(() => _showMediaPicker = false);
+                                    _searchFocusNode.unfocus();
+                                  },
+                                  child: SingleChildScrollView(
                                     child: Column(
                                       children: _searchResults.map((media) => _SearchResultTile(
                                         media: media,
@@ -1621,6 +1667,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                             _type = media.mediaType == 'movie' ? 'MOVIE' : 'TV_SHOW';
                                             _selectedSeasons.clear();
                                             _searchResults.clear();
+                                            _showMediaPicker = false;
                                           });
                                           _searchFocusNode.unfocus();
                                           _loadMediaDetails(media.id, _type);
@@ -1632,7 +1679,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                     ),
                                   ),
                                 ),
-                              ] else if (_searchController.text.trim().length >= 2) ...[
+                              ] else if (_showMediaPicker && _searchResults.isEmpty && _searchController.text.trim().length >= 2) ...[
                                 const SizedBox(height: 8),
                                 InkWell(
                                   onTap: () {
@@ -2968,8 +3015,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                         _friendDebounce = Timer(const Duration(milliseconds: 250), () => _searchFriends(val));
                                       },
                                       onTap: () {
+                                        setState(() => _showFriendPicker = true);
                                         if (_friendResults.isEmpty && !_isSearchingFriends) {
-                                          _searchFriends('');
+                                          _searchFriends(_suggestedByController.text.trim());
                                         }
                                         _scrollToKey(_suggestedByKey, alignment: 0.05);
                                       },
@@ -2987,7 +3035,25 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                                       _searchFriends('');
                                                     },
                                                   )
-                                                : null,
+                                                : IconButton(
+                                                    tooltip: _showFriendPicker ? 'Close list' : 'Open list',
+                                                    icon: Icon(
+                                                      _showFriendPicker ? Icons.keyboard_arrow_up_rounded : Icons.expand_more_rounded,
+                                                      size: 20,
+                                                      color: AppColors.textMuted,
+                                                    ),
+                                                    onPressed: () {
+                                                      if (_showFriendPicker) {
+                                                        setState(() => _showFriendPicker = false);
+                                                        _suggestedByFocusNode.unfocus();
+                                                      } else {
+                                                        setState(() => _showFriendPicker = true);
+                                                        if (_friendResults.isEmpty && !_isSearchingFriends) {
+                                                          _searchFriends('');
+                                                        }
+                                                      }
+                                                    },
+                                                  ),
                                         border: InputBorder.none,
                                         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                       ),
@@ -2998,9 +3064,13 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                     const WHSkeletonUserList(count: 2),
                                   ] else if (_showFriendPicker && _friendResults.isNotEmpty) ...[
                                     const SizedBox(height: 6),
-                                    Container(
-                                      constraints: const BoxConstraints(maxHeight: 180),
-                                      decoration: BoxDecoration(color: AppColors.surfaceElevated, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 4))]),
+                                    WHDropdownCard(
+                                      headerLabel: 'Suggested by',
+                                      maxHeight: 220,
+                                      onClose: () {
+                                        setState(() => _showFriendPicker = false);
+                                        _suggestedByFocusNode.unfocus();
+                                      },
                                       child: ListView.separated(
                                         shrinkWrap: true,
                                         padding: const EdgeInsets.all(6),
@@ -3039,46 +3109,24 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                     ),
                                   ] else if (_showFriendPicker && !_isSearchingFriends && _friendResults.isEmpty) ...[
                                     const SizedBox(height: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceElevated,
-                                        borderRadius: BorderRadius.circular(14),
-                                        border: Border.all(color: AppColors.border),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.person_off_rounded, size: 16, color: AppColors.textMuted),
-                                          const SizedBox(width: 8),
-                                          Expanded(
-                                            child: Text(
-                                              _suggestedByController.text.isNotEmpty
-                                                  ? 'No followers found for "${_suggestedByController.text.trim()}".'
-                                                  : 'No friends in your hive yet.',
-                                              style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.textMuted),
-                                            ),
-                                          ),
-                                          GestureDetector(
-                                            onTap: () {
-                                              final currentUser = ref.read(authStateProvider).value?.user;
-                                              if (currentUser != null) {
-                                                AddFriendsSheet.show(context, user: currentUser);
-                                              } else {
-                                                context.push('/search');
-                                              }
-                                            },
-                                            child: const Text(
-                                              'Find friends',
-                                              style: TextStyle(
-                                                fontFamily: 'Inter',
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color: AppColors.primary,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                    WHDropdownEmptyCard(
+                                      icon: Icons.person_off_rounded,
+                                      message: _suggestedByController.text.isNotEmpty
+                                          ? 'No followers found for "${_suggestedByController.text.trim()}".'
+                                          : 'No friends in your hive yet.',
+                                      actionLabel: 'Find friends',
+                                      onAction: () {
+                                        final currentUser = ref.read(authStateProvider).value?.user;
+                                        if (currentUser != null) {
+                                          AddFriendsSheet.show(context, user: currentUser);
+                                        } else {
+                                          context.push('/search');
+                                        }
+                                      },
+                                      onClose: () {
+                                        setState(() => _showFriendPicker = false);
+                                        _suggestedByFocusNode.unfocus();
+                                      },
                                     ),
                                   ],
                                 ],
@@ -3228,7 +3276,25 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                                 _searchBuddies('');
                                               },
                                             )
-                                          : null,
+                                          : IconButton(
+                                              tooltip: _showBuddyPicker ? 'Close list' : 'Open list',
+                                              icon: Icon(
+                                                _showBuddyPicker ? Icons.keyboard_arrow_up_rounded : Icons.expand_more_rounded,
+                                                size: 20,
+                                                color: AppColors.textMuted,
+                                              ),
+                                              onPressed: () {
+                                                if (_showBuddyPicker) {
+                                                  setState(() => _showBuddyPicker = false);
+                                                  _buddyFocusNode.unfocus();
+                                                } else {
+                                                  setState(() => _showBuddyPicker = true);
+                                                  if (_buddyResults.isEmpty && !_isSearchingBuddies) {
+                                                    _searchBuddies('');
+                                                  }
+                                                }
+                                              },
+                                            ),
                                   border: InputBorder.none,
                                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                 ),
@@ -3239,134 +3305,81 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                               const WHSkeletonUserList(count: 2),
                             ] else if (_showBuddyPicker && _buddyResults.isNotEmpty) ...[
                               const SizedBox(height: 6),
-                              Container(
-                                constraints: const BoxConstraints(maxHeight: 220),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(color: AppColors.border),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.12),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          const Text(
-                                            'TAG FRIENDS',
-                                            style: TextStyle(
-                                              fontFamily: 'Inter',
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 1.0,
-                                              color: AppColors.textMuted,
+                              WHDropdownCard(
+                                headerLabel: 'Tag Friends',
+                                maxHeight: 220,
+                                onClose: () {
+                                  setState(() => _showBuddyPicker = false);
+                                  _buddyFocusNode.unfocus();
+                                },
+                                child: ListView.separated(
+                                  shrinkWrap: true,
+                                  padding: const EdgeInsets.all(6),
+                                  itemCount: _buddyResults.length,
+                                  separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
+                                  itemBuilder: (ctx, i) {
+                                    final user = _buddyResults[i];
+                                    final isSelected = _selectedWatchBuddies.any((u) => u.id == user.id);
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () {
+                                        _toggleBuddy(user);
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                        child: Row(
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 14,
+                                              backgroundColor: AppColors.primary,
+                                              backgroundImage: user.profilePictureUrl != null && user.profilePictureUrl!.isNotEmpty ? NetworkImage(user.profilePictureUrl!) : null,
+                                              child: user.profilePictureUrl == null || user.profilePictureUrl!.isEmpty ? Text((user.displayName ?? user.username)[0].toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black)) : null,
                                             ),
-                                          ),
-                                          GestureDetector(
-                                            onTap: () => setState(() => _showBuddyPicker = false),
-                                            child: const Icon(Icons.close_rounded, size: 16, color: AppColors.textMuted),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const Divider(height: 1, color: AppColors.border),
-                                    Flexible(
-                                      child: ListView.separated(
-                                        shrinkWrap: true,
-                                        padding: const EdgeInsets.all(6),
-                                        itemCount: _buddyResults.length,
-                                        separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
-                                        itemBuilder: (ctx, i) {
-                                          final user = _buddyResults[i];
-                                          final isSelected = _selectedWatchBuddies.any((u) => u.id == user.id);
-                                          return InkWell(
-                                            borderRadius: BorderRadius.circular(10),
-                                            onTap: () {
-                                              _toggleBuddy(user);
-                                            },
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                              child: Row(
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  CircleAvatar(
-                                                    radius: 14,
-                                                    backgroundColor: AppColors.primary,
-                                                    backgroundImage: user.profilePictureUrl != null && user.profilePictureUrl!.isNotEmpty ? NetworkImage(user.profilePictureUrl!) : null,
-                                                    child: user.profilePictureUrl == null || user.profilePictureUrl!.isEmpty ? Text((user.displayName ?? user.username)[0].toUpperCase(), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black)) : null,
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Expanded(
-                                                    child: Column(
-                                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                                      children: [
-                                                        Text(user.displayName ?? user.username, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-                                                        Text('@${user.username}', style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.textMuted)),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                                    decoration: BoxDecoration(
-                                                      color: isSelected ? AppColors.primary : AppColors.surface,
-                                                      borderRadius: BorderRadius.circular(6),
-                                                      border: Border.all(color: isSelected ? AppColors.primary : AppColors.border),
-                                                    ),
-                                                    child: Text(
-                                                      isSelected ? '✓ Tagged' : '+ Tag',
-                                                      style: TextStyle(
-                                                        fontFamily: 'Inter',
-                                                        fontSize: 10,
-                                                        fontWeight: FontWeight.bold,
-                                                        color: isSelected ? Colors.black : AppColors.textSecondary,
-                                                      ),
-                                                    ),
-                                                  ),
+                                                  Text(user.displayName ?? user.username, style: const TextStyle(fontFamily: 'Inter', fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                                                  Text('@${user.username}', style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.textMuted)),
                                                 ],
                                               ),
                                             ),
-                                          );
-                                        },
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(
+                                                color: isSelected ? AppColors.primary : AppColors.surface,
+                                                borderRadius: BorderRadius.circular(6),
+                                                border: Border.all(color: isSelected ? AppColors.primary : AppColors.border),
+                                              ),
+                                              child: Text(
+                                                isSelected ? '✓ Tagged' : '+ Tag',
+                                                style: TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: isSelected ? Colors.black : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    );
+                                  },
                                 ),
                               ),
                             ] else if (_showBuddyPicker && !_isSearchingBuddies && _buddyResults.isEmpty) ...[
                               const SizedBox(height: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: AppColors.surfaceElevated,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: AppColors.border),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.person_off_rounded, size: 16, color: AppColors.textMuted),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _buddyController.text.isNotEmpty
-                                            ? 'No friends found for "${_buddyController.text.trim()}".'
-                                            : 'No friends found in your hive yet.',
-                                        style: const TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.textMuted),
-                                      ),
-                                    ),
-                                    GestureDetector(
-                                      onTap: () => setState(() => _showBuddyPicker = false),
-                                      child: const Icon(Icons.close_rounded, size: 16, color: AppColors.textMuted),
-                                    ),
-                                  ],
-                                ),
+                              WHDropdownEmptyCard(
+                                icon: Icons.person_off_rounded,
+                                message: _buddyController.text.isNotEmpty
+                                    ? 'No friends found for "${_buddyController.text.trim()}".'
+                                    : 'No friends found in your hive yet.',
+                                onClose: () {
+                                  setState(() => _showBuddyPicker = false);
+                                  _buddyFocusNode.unfocus();
+                                },
                               ),
                             ],
                           ],

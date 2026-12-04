@@ -45,14 +45,32 @@ class WebUrls {
     return '$baseUrl/watch-hive/profile/$userId$query';
   }
 
-  /// Deep link URL for a user's rankings / stacks tab.
-  /// Example: https://watchhive-web.vercel.app/watch-hive/profile/user-id-123?tab=rankings
-  static String userRankings(String userId) =>
-      '$baseUrl/watch-hive/profile/$userId?tab=rankings';
+  /// Deep link URL for a user's rankings / stacks tab (optionally highlighting a specific stack).
+  /// Example: https://watchershive.com/watch-hive/profile/user-id-123?tab=rankings&stackId=stack-456
+  static String userRankings(String userId, {String? stackId}) {
+    final stackQuery = (stackId != null && stackId.trim().isNotEmpty)
+        ? '&stackId=${Uri.encodeComponent(stackId.trim())}'
+        : '';
+    return '$baseUrl/watch-hive/profile/$userId?tab=rankings$stackQuery';
+  }
+
+  /// Deep link URL for a specific shared ranking stack.
+  static String rankingStack(String stackId) =>
+      '$baseUrl/watch-hive/rankings/${Uri.encodeComponent(stackId.trim())}';
 
   /// Deep link URL for the general rankings page.
   /// Example: https://watchhive-web.vercel.app/watch-hive/rankings
   static String rankings() => '$baseUrl/watch-hive/rankings';
+
+  /// Shareable URL for a user's Year-End Review slideshow.
+  /// Example: https://watchershive.com/watch-hive/year-review/2026/cinemafan?token=...
+  static String yearReview(int year, String username, {String? token}) {
+    final safeUser = Uri.encodeComponent(username.trim());
+    final query = (token != null && token.trim().isNotEmpty)
+        ? '?token=${Uri.encodeComponent(token.trim())}'
+        : '';
+    return '$baseUrl/watch-hive/year-review/$year/$safeUser$query';
+  }
 
   /// Deep link URL for new user signup / invitation.
   /// Example: https://watchhive-web.vercel.app/watch-hive/signup?ref=cinemafan

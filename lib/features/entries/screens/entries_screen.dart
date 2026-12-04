@@ -87,7 +87,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
   EntriesNotifier(this._repo, {required this.isWatching})
       : super(EntriesState(
           isWatching: isWatching,
-          sortBy: isWatching ? 'createdAt' : 'watchedAt',
+          sortBy: 'loggedAt',
           order: 'desc',
           isLoading: true,
         )) {
@@ -389,13 +389,18 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   String _search = '';
 
   static const _watchingSortOptions = [
-    WHSortOption(value: 'createdAt-desc', label: 'Recently Added'),
+    WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
+    WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
+    WHSortOption(value: 'createdAt-desc', label: 'Newly Added'),
     WHSortOption(value: 'createdAt-asc', label: 'Oldest Added'),
     WHSortOption(value: 'title-asc', label: 'Title: A-Z'),
     WHSortOption(value: 'title-desc', label: 'Title: Z-A'),
   ];
 
   static const _historySortOptions = [
+    WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
+    WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
+    WHSortOption(value: 'createdAt-desc', label: 'Newly Added'),
     WHSortOption(value: 'watchedAt-desc', label: 'Recently Watched'),
     WHSortOption(value: 'watchedAt-asc', label: 'Oldest Watched'),
     WHSortOption(value: 'rating-desc', label: 'Highest Rated'),
@@ -585,6 +590,7 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
                                         rating: entry.rating,
                                         watchedAt: entry.hasExactWatchDate ? entry.watchedAt : null,
                                         startedAt: entry.startedAt ?? entry.createdAt,
+                                        loggedAt: entry.effectiveLoggedAt,
                                         watchLocation: entry.watchLocation,
                                         tags: entry.tags,
                                         isPendingSync: entry.isPendingSync,

@@ -38,11 +38,15 @@ const _emptyEntriesResult = (
 class UserProfileScreen extends ConsumerStatefulWidget {
   final String userId;
   final User? initialUser;
+  final String? initialTab;
+  final String? initialStackId;
 
   const UserProfileScreen({
     super.key,
     required this.userId,
     this.initialUser,
+    this.initialTab,
+    this.initialStackId,
   });
 
   @override
@@ -212,6 +216,10 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
         label: _formatTabLabel(baseLabel: 'Rankings', count: _rankingsCount),
         view: UserRankingsTab(
           userId: _user!.id,
+          ownerDisplayName: _user!.displayName,
+          ownerUsername: _user!.username,
+          ownerAvatarUrl: _user!.profilePictureUrl,
+          highlightStackId: widget.initialStackId,
           onStacksCountChanged: (c) {
             if (mounted && _rankingsCount != c) {
               setState(() => _rankingsCount = c);
@@ -259,12 +267,20 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
       final tabs = _getVisibleTabs();
       if (tabs.isNotEmpty) {
         if (_tabController == null || _tabController!.length != tabs.length) {
-          final oldIndex = _tabController?.index ?? 0;
+          final oldIndex = _tabController?.index;
+          var preferredIndex = 0;
+          if (oldIndex == null && widget.initialTab != null) {
+            final targetLower = widget.initialTab!.toLowerCase();
+            final matchedIdx = tabs.indexWhere((t) => t.label.toLowerCase().startsWith(targetLower));
+            if (matchedIdx >= 0) preferredIndex = matchedIdx;
+          } else if (oldIndex != null && oldIndex < tabs.length) {
+            preferredIndex = oldIndex;
+          }
           _tabController?.dispose();
           _tabController = TabController(
             length: tabs.length,
             vsync: this,
-            initialIndex: oldIndex < tabs.length ? oldIndex : 0,
+            initialIndex: preferredIndex,
           );
         }
       } else {
@@ -1553,6 +1569,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
           mode: WHEntryCardMode.history,
           rating: entry.rating,
           watchedAt: entry.hasExactWatchDate ? entry.watchedAt : null,
+          loggedAt: entry.effectiveLoggedAt,
           watchLocation: entry.watchLocation,
           tags: entry.tags,
           onTap: () {
@@ -1603,6 +1620,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
           rating: entry.rating,
           watchedAt: entry.watchedAt,
           startedAt: entry.startedAt ?? entry.createdAt,
+          loggedAt: entry.effectiveLoggedAt,
           watchLocation: entry.watchLocation,
           tags: entry.tags,
           onTap: () {
@@ -1816,7 +1834,6 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
     final tmdbId = (item['tmdbId'] as num?)?.toInt() ?? 0;
     final isTv = (item['mediaType'] as String? ?? 'movie').toLowerCase().contains('tv');
     final itemId = item['id'] as String?;
-    final mediaType = isTv ? 'TV_SHOW' : 'MOVIE';
     final suggestedByUser = item['suggestedByUser'] as Map<String, dynamic>?;
     final suggestedByUserId = item['suggestedByUserId'] as String? ?? suggestedByUser?['id'] as String?;
 
@@ -1854,7 +1871,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
       backgroundColor: Colors.transparent,
       builder: (_) => AddEntrySheet(
         prefillTmdbId: tmdbId > 0 ? tmdbId : null,
-        prefillType: mediaType,
+        prefillType: isTv ? 'TV_SHOW' : 'MOVIE',
         prefillTitle: effectiveTitle.isNotEmpty && effectiveTitle != 'Untitled' && effectiveTitle.toLowerCase() != 'this title'
             ? effectiveTitle
             : null,

@@ -8,8 +8,7 @@ import 'package:watchhive_mobile/core/utils/error_handler.dart';
 import 'package:watchhive_mobile/features/entries/providers/watchlist_provider.dart';
 import 'package:watchhive_mobile/features/profile/repositories/user_repository.dart';
 import 'package:watchhive_mobile/shared/models/user.dart';
-import 'package:watchhive_mobile/shared/widgets/wh_alert.dart';
-import 'package:watchhive_mobile/shared/widgets/wh_bee_loader.dart';
+import 'package:watchhive_mobile/shared/widgets/shared_widgets.dart';
 
 class AddToWatchlistSheet extends ConsumerStatefulWidget {
   final int tmdbId;
@@ -465,7 +464,25 @@ class _AddToWatchlistSheetState extends ConsumerState<AddToWatchlistSheet> {
                                     _onSearchChanged('');
                                   },
                                 )
-                              : null,
+                              : IconButton(
+                                  tooltip: _showDropdown ? 'Close list' : 'Open list',
+                                  icon: Icon(
+                                    _showDropdown ? Icons.keyboard_arrow_up_rounded : Icons.expand_more_rounded,
+                                    size: 20,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  onPressed: () {
+                                    if (_showDropdown) {
+                                      setState(() => _showDropdown = false);
+                                      _searchFocusNode.unfocus();
+                                    } else {
+                                      setState(() => _showDropdown = true);
+                                      if (_searchResults.isEmpty) {
+                                        _onSearchChanged('');
+                                      }
+                                    }
+                                  },
+                                ),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                     ),
@@ -473,20 +490,13 @@ class _AddToWatchlistSheetState extends ConsumerState<AddToWatchlistSheet> {
                 ),
                 if (_showDropdown && _searchResults.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 180),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.15),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
+                  WHDropdownCard(
+                    headerLabel: 'Suggested by',
+                    maxHeight: 200,
+                    onClose: () {
+                      setState(() => _showDropdown = false);
+                      _searchFocusNode.unfocus();
+                    },
                     child: ListView.separated(
                       shrinkWrap: true,
                       padding: const EdgeInsets.all(6),
@@ -553,6 +563,18 @@ class _AddToWatchlistSheetState extends ConsumerState<AddToWatchlistSheet> {
                         );
                       },
                     ),
+                  ),
+                ] else if (_showDropdown && !_isSearching && _searchResults.isEmpty) ...[
+                  const SizedBox(height: 6),
+                  WHDropdownEmptyCard(
+                    icon: Icons.person_off_rounded,
+                    message: _searchController.text.trim().isNotEmpty
+                        ? 'No followers found for "${_searchController.text.trim()}".'
+                        : 'No friends in your hive yet.',
+                    onClose: () {
+                      setState(() => _showDropdown = false);
+                      _searchFocusNode.unfocus();
+                    },
                   ),
                 ],
               ],

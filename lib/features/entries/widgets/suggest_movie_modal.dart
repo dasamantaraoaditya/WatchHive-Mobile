@@ -68,6 +68,7 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
   MediaResult? _selectedMedia;
   List<MediaResult> _searchResults = [];
   bool _isSearchingMedia = false;
+  bool _showMediaResults = false;
   Timer? _debounce;
   final _movieSearchController = TextEditingController();
 
@@ -260,12 +261,16 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
       setState(() {
         _searchResults = [];
         _isSearchingMedia = false;
+        _showMediaResults = false;
       });
       return;
     }
 
     _debounce = Timer(const Duration(milliseconds: 350), () async {
-      setState(() => _isSearchingMedia = true);
+      setState(() {
+        _isSearchingMedia = true;
+        _showMediaResults = true;
+      });
       try {
         final results = await ref.read(searchRepositoryProvider).searchMedia(query.trim());
         if (mounted) {
@@ -468,11 +473,25 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
                             child: TextField(
                               controller: _movieSearchController,
                               focusNode: _movieSearchFocusNode,
+                              onTap: () {
+                                if (_searchResults.isNotEmpty && !_showMediaResults) {
+                                  setState(() => _showMediaResults = true);
+                                }
+                              },
                               onChanged: _onSearchChanged,
                               style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
                               decoration: InputDecoration(
                                 hintText: 'Search TMDB for a title...',
                                 prefixIcon: const Icon(Icons.search_rounded, color: AppColors.textMuted, size: 20),
+                                suffixIcon: _movieSearchController.text.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.clear_rounded, size: 18, color: AppColors.textMuted),
+                                        onPressed: () {
+                                          _movieSearchController.clear();
+                                          _onSearchChanged('');
+                                        },
+                                      )
+                                    : null,
                                 filled: true,
                                 fillColor: AppColors.surface,
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -484,41 +503,50 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
                           ),
                           if (_isSearchingMedia)
                             const WHSkeletonMediaSearchList(count: 2)
-                          else if (_searchResults.isNotEmpty)
-                            Container(
-                              constraints: const BoxConstraints(maxHeight: 180),
-                              margin: const EdgeInsets.only(top: 6),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: ListView.separated(
-                                shrinkWrap: true,
-                                physics: const ClampingScrollPhysics(),
-                                itemCount: _searchResults.length,
-                                separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
-                                itemBuilder: (ctx, i) {
-                                  final item = _searchResults[i];
-                                  return ListTile(
-                                    dense: true,
-                                    leading: ClipRRect(
-                                      borderRadius: BorderRadius.circular(4),
-                                      child: item.posterPath != null
-                                          ? Image.network(
-                                              ApiEndpoints.tmdbPoster(item.posterPath),
-                                              width: 28,
-                                              height: 42,
-                                              fit: BoxFit.cover,
-                                            )
-                                          : Container(width: 28, height: 42, color: AppColors.surfaceHighest),
-                                    ),
-                                    title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
-                                    subtitle: Text('${item.mediaType.toUpperCase()} · ${item.year}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
-                                    trailing: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary),
-                                    onTap: () => setState(() => _selectedMedia = item),
-                                  );
+                          else if (_showMediaResults && _searchResults.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: WHDropdownCard(
+                                headerLabel: 'Search Results',
+                                borderRadius: 12,
+                                maxHeight: 210,
+                                onClose: () {
+                                  setState(() => _showMediaResults = false);
+                                  _movieSearchFocusNode.unfocus();
                                 },
+                                child: ListView.separated(
+                                  shrinkWrap: true,
+                                  physics: const ClampingScrollPhysics(),
+                                  itemCount: _searchResults.length,
+                                  separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
+                                  itemBuilder: (ctx, i) {
+                                    final item = _searchResults[i];
+                                    return ListTile(
+                                      dense: true,
+                                      leading: ClipRRect(
+                                        borderRadius: BorderRadius.circular(4),
+                                        child: item.posterPath != null
+                                            ? Image.network(
+                                                ApiEndpoints.tmdbPoster(item.posterPath),
+                                                width: 28,
+                                                height: 42,
+                                                fit: BoxFit.cover,
+                                              )
+                                            : Container(width: 28, height: 42, color: AppColors.surfaceHighest),
+                                      ),
+                                      title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary)),
+                                      subtitle: Text('${item.mediaType.toUpperCase()} · ${item.year}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                                      trailing: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary),
+                                      onTap: () {
+                                        setState(() {
+                                          _selectedMedia = item;
+                                          _showMediaResults = false;
+                                        });
+                                        _movieSearchFocusNode.unfocus();
+                                      },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                         ] else ...[

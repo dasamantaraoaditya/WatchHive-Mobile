@@ -2668,7 +2668,10 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
     final watchedDate = entry.watchedAt;
     final formattedDate = entry.isWatching
         ? 'Currently Watching since ${DateFormat('MMM d, yyyy').format(entry.startedAt ?? entry.createdAt)}'
-        : 'Watched on ${DateFormat('MMM d, yyyy').format(watchedDate)}';
+        : (entry.hasExactWatchDate
+            ? 'Watched on ${DateFormat('MMM d, yyyy').format(watchedDate)}'
+            : 'Watch date not set');
+    final formattedLoggedAt = 'Logged on ${DateFormat('MMM d, yyyy · h:mm a').format(entry.effectiveLoggedAt)}';
     final hasReview = entry.review != null && entry.review!.trim().isNotEmpty;
     final authorName = author?.displayName ?? author?.username ?? (isMe ? 'You' : 'User');
     final authorUsername = author?.username ?? (isMe ? 'you' : 'user');
@@ -2906,12 +2909,31 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                             children: [
                               const Icon(Icons.calendar_today_rounded, size: 12, color: AppColors.textMuted),
                               const SizedBox(width: 5),
-                              Text(
-                                formattedDate,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textMuted,
-                                  fontWeight: FontWeight.w500,
+                              Flexible(
+                                child: Text(
+                                  formattedDate,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              const Icon(Icons.schedule_rounded, size: 12, color: AppColors.textMuted),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  formattedLoggedAt,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],

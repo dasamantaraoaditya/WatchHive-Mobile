@@ -185,7 +185,10 @@ class AppErrorHandler {
       if (data['errors'] is List && (data['errors'] as List).isNotEmpty) {
         final first = (data['errors'] as List).first;
         if (first is String && first.trim().isNotEmpty) return _cleanMessage(first);
-        if (first is Map && first['message'] is String) return _cleanMessage(first['message']);
+        if (first is Map) {
+          final msg = first['message'] ?? first['msg'];
+          if (msg is String && msg.trim().isNotEmpty) return _cleanMessage(msg);
+        }
       }
 
       // If backend explicitly sent "validation failed" with no other readable details

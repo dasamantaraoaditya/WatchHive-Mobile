@@ -131,5 +131,23 @@ void main() {
       expect(clean, startsWith('Failed to update bio:'));
       expect(clean, isNot(contains('unreachable')));
     });
+
+    test('Extracts express-validator msg field from errors list', () {
+      final dioError = DioException(
+        type: DioExceptionType.badResponse,
+        requestOptions: RequestOptions(path: '/entries'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/entries'),
+          statusCode: 400,
+          data: {
+            'errors': [
+              {'type': 'field', 'value': 'movie', 'msg': 'Invalid entry type', 'path': 'type'}
+            ],
+          },
+        ),
+      );
+      final msg = AppErrorHandler.toUserFriendlyMessage(dioError);
+      expect(msg, equals('Invalid entry type.'));
+    });
   });
 }

@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:share_plus/share_plus.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../share/widgets/ranking_story_share_modal.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/config/web_urls.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../../search/repositories/search_repository.dart';
 import '../../../shared/models/models.dart';
@@ -500,7 +500,12 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
 
                       // ── Active Stack Header Card ──
                       if (displayedStack != null)
-                        _buildStackHeroCard(displayedStack),
+                        _buildStackHeroCard(
+                          displayedStack,
+                          activeState.stack?.id == displayedStack.id
+                              ? activeState.items
+                              : displayedStack.items,
+                        ),
 
                       const SizedBox(height: 16),
 
@@ -610,7 +615,7 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
     );
   }
 
-  Widget _buildStackHeroCard(RankingStack stack) {
+  Widget _buildStackHeroCard(RankingStack stack, List<RankedItem> items) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -687,18 +692,22 @@ class _RankingsScreenState extends ConsumerState<RankingsScreen> {
               ),
               const SizedBox(width: 6),
 
-              // Share Button
+              // Share Button -> opens 9:16 Instagram Story Leaderboard / Collage modal
               IconButton.filledTonal(
                 onPressed: () {
-                  final url = stack.userId.isNotEmpty
-                      ? WebUrls.userRankings(stack.userId)
-                      : WebUrls.rankings();
-                  final text = 'Check out my "${stack.name}" ranked list on WatchersHive:\n\n$url';
-                  Share.share(text, subject: 'WatchersHive: ${stack.name}');
+                  final currentUser = ref.read(authStateProvider).value?.user;
+                  RankingStoryShareModal.show(
+                    context,
+                    stack: stack,
+                    items: items,
+                    ownerDisplayName: currentUser?.displayName,
+                    ownerUsername: currentUser?.username,
+                    ownerAvatarUrl: currentUser?.profilePictureUrl,
+                  );
                 },
-                tooltip: 'Share Stack',
+                tooltip: 'Share Stack to Story',
                 style: IconButton.styleFrom(
-                  backgroundColor: AppColors.surfaceHighest,
+                  backgroundColor: AppColors.primary.withValues(alpha: 0.22),
                   foregroundColor: AppColors.textPrimary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),

@@ -179,7 +179,7 @@ class _SuggestionCardState extends ConsumerState<SuggestionCard> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => AddEntrySheet(
         prefillTmdbId: widget.group.tmdbId,
-        prefillType: widget.group.mediaType == 'tv' ? 'TV_SHOW' : 'MOVIE',
+        prefillType: isTv ? 'TV_SHOW' : 'MOVIE',
         prefillTitle: cleanTitle,
         prefillPosterPath: posterPath,
         prefillSuggestedByUserId: firstSuggestor?.id,
