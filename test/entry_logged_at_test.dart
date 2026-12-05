@@ -110,5 +110,39 @@ void main() {
       expect(find.text('Newly Watched'), findsOneWidget);
       expect(find.text('Oldest Watched'), findsOneWidget);
     });
+
+    testWidgets('shows logged date with schedule icon in currently watching mode', (tester) async {
+      final started = DateTime(2026, 5, 1);
+      final logged = DateTime(2026, 5, 12, 16, 45);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 200,
+                height: 320,
+                child: WHEntryGridCard(
+                  tmdbId: 0,
+                  title: 'Severance',
+                  mediaType: 'tv',
+                  mode: WHEntryCardMode.watching,
+                  startedAt: started,
+                  loggedAt: logged,
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      expect(find.byIcon(Icons.play_circle_outline_rounded), findsOneWidget);
+      expect(find.text('May 1, 2026'), findsOneWidget);
+      expect(find.byIcon(Icons.schedule_rounded), findsOneWidget);
+      expect(find.textContaining('Logged May 12'), findsOneWidget);
+    });
   });
 }

@@ -1568,7 +1568,7 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> with Sing
           mediaType: entry.type,
           mode: WHEntryCardMode.history,
           rating: entry.rating,
-          watchedAt: entry.hasExactWatchDate ? entry.watchedAt : null,
+          watchedAt: entry.hasExactWatchDate ? (entry.completedAt ?? entry.watchedAt) : entry.completedAt,
           loggedAt: entry.effectiveLoggedAt,
           watchLocation: entry.watchLocation,
           tags: entry.tags,

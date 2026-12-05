@@ -580,17 +580,17 @@ class WHEntryGridCard extends ConsumerWidget {
                   case WHEntryCardMode.watching:
                     effectiveDate = startedAt ?? watchedAt;
                     modeIcon = Icons.play_circle_outline_rounded;
-                    modeIconColor = AppColors.info;
+                    modeIconColor = AppColors.textSecondary;
                     break;
                   case WHEntryCardMode.watchlist:
                     effectiveDate = addedAt ?? watchedAt;
                     modeIcon = Icons.bookmark_added_rounded;
-                    modeIconColor = AppColors.primaryDark;
+                    modeIconColor = AppColors.textSecondary;
                     break;
                   case WHEntryCardMode.suggestion:
                     effectiveDate = suggestedAt ?? watchedAt;
                     modeIcon = Icons.lightbulb_outline_rounded;
-                    modeIconColor = Colors.amber.shade800;
+                    modeIconColor = AppColors.textSecondary;
                     break;
                   case WHEntryCardMode.history:
                     effectiveDate = watchedAt ?? startedAt;

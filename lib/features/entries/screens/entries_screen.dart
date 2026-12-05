@@ -585,7 +585,7 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
                                             ? WHEntryCardMode.watching
                                             : WHEntryCardMode.history,
                                         rating: entry.rating,
-                                        watchedAt: entry.hasExactWatchDate ? entry.watchedAt : null,
+                                        watchedAt: entry.hasExactWatchDate ? (entry.completedAt ?? entry.watchedAt) : entry.completedAt,
                                         startedAt: entry.startedAt ?? entry.createdAt,
                                         loggedAt: entry.effectiveLoggedAt,
                                         watchLocation: entry.watchLocation,
