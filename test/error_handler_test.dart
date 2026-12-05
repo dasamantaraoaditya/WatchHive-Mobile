@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:watchhive_mobile/core/api/api_client.dart';
 import 'package:watchhive_mobile/core/utils/error_handler.dart';
 
 void main() {
@@ -148,6 +149,38 @@ void main() {
       );
       final msg = AppErrorHandler.toUserFriendlyMessage(dioError);
       expect(msg, equals('Invalid entry type.'));
+    });
+
+    test('Masks multiline DioException validateStatus boilerplate even when prefixed', () {
+      const rawDump =
+          'Failed to load: DioException [bad response]: This exception was thrown because the response has a status code of 404 and RequestOptions.validateStatus was configured to throw for this status code.\n'
+          'The status code of 404 has the following meaning: "Client error - the request contains bad syntax or cannot be fulfilled"\n'
+          'Read more about status codes at https://developer.mozilla.org/en-US/docs/Web/HTTP/Status\n'
+          'In order to resolve this exception you typically have either to verify and fix your request code or you have to fix the server code.';
+
+      final clean = AppErrorHandler.sanitize(rawDump);
+      expect(clean, isNot(contains('DioException')));
+      expect(clean, isNot(contains('RequestOptions')));
+      expect(clean, isNot(contains('validateStatus')));
+      expect(clean, isNot(contains('mozilla.org')));
+      expect(clean, contains('Failed to load'));
+    });
+
+    test('UserFriendlyDioException masks toString() while preserving DioException metadata', () {
+      final raw = DioException(
+        type: DioExceptionType.badResponse,
+        requestOptions: RequestOptions(path: '/stats/year-review'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/stats/year-review'),
+          statusCode: 503,
+        ),
+      );
+
+      final wrapped = UserFriendlyDioException.from(raw);
+      expect(wrapped, isA<DioException>());
+      expect(wrapped.response?.statusCode, equals(503));
+      expect(wrapped.toString(), isNot(contains('DioException')));
+      expect(wrapped.toString(), contains('temporarily unavailable'));
     });
   });
 }

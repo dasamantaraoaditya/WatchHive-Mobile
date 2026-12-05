@@ -219,7 +219,7 @@ class AppErrorHandler {
       return defaultMessage ?? 'An unexpected issue occurred. Please try again.';
     }
 
-    // Strip common exception prefixes
+    // Strip common exception prefixes anywhere at the start
     var cleaned = raw
         .replaceAll(RegExp(r'^Exception:\s*', caseSensitive: false), '')
         .replaceAll(RegExp(r'^DioException\s*\[.*?\]:\s*', caseSensitive: false), '')
@@ -230,8 +230,76 @@ class AppErrorHandler {
         .replaceAll(RegExp(r'^TypeError:\s*', caseSensitive: false), '')
         .trim();
 
-    // Check for network errors in text
+    // Check for network / timeout / raw Dio boilerplate early so HTTP dump strings never leak
     final lower = cleaned.toLowerCase();
+    if (lower.contains('dioexception') ||
+        lower.contains('requestoptions.validatestatus') ||
+        lower.contains('in order to resolve this exception') ||
+        lower.contains('developer.mozilla.org/en-us/docs/web/http/status')) {
+      final embeddedJson = RegExp(r'"(?:message|error|detail)"\s*:\s*"([^"]+)"').firstMatch(cleaned);
+      if (embeddedJson != null && embeddedJson.group(1) != null) {
+        return _formatWithAction(_cleanMessage(embeddedJson.group(1)!), action: action);
+      }
+
+      final actionPrefixMatch = RegExp(r'^([^:\n\[]{3,60}):\s*DioException', caseSensitive: false).firstMatch(cleaned);
+      final effectiveAction = action ?? actionPrefixMatch?.group(1)?.trim();
+
+      if (lower.contains('timeout') || lower.contains('timed out')) {
+        return _formatWithAction(
+          'Connection timed out. Please check your network and try again.',
+          action: effectiveAction,
+        );
+      }
+      if (lower.contains('connection error') ||
+          lower.contains('connectionerror') ||
+          lower.contains('connection refused') ||
+          lower.contains('failed host lookup') ||
+          lower.contains('network')) {
+        return _formatWithAction(
+          'Unable to reach WatchersHive servers. Please check your internet connection.',
+          action: effectiveAction,
+        );
+      }
+      if (lower.contains('bad certificate') || lower.contains('badcertificate')) {
+        return _formatWithAction(
+          'Security certificate verification failed.',
+          action: effectiveAction,
+        );
+      }
+
+      final codeMatch = RegExp(r'status code of (\d{3})').firstMatch(lower);
+      final statusCode = codeMatch != null ? int.tryParse(codeMatch.group(1)!) : null;
+      if (statusCode != null) {
+        if (statusCode == 400) {
+          return _formatWithAction('Invalid request details. Please check and try again.', action: effectiveAction);
+        } else if (statusCode == 401) {
+          return 'Your session has expired. Please log in again to continue.';
+        } else if (statusCode == 403) {
+          return 'This content is private or you do not have permission to view it.';
+        } else if (statusCode == 404) {
+          return _formatWithAction('This item is no longer available or could not be found.', action: effectiveAction);
+        } else if (statusCode == 408) {
+          return _formatWithAction('The request timed out. Please try again.', action: effectiveAction);
+        } else if (statusCode == 409) {
+          return _formatWithAction('This item is already added or in conflict.', action: effectiveAction);
+        } else if (statusCode == 413) {
+          return 'The uploaded image or file is too large. Please choose a smaller one.';
+        } else if (statusCode == 422) {
+          return 'The submitted data was incomplete or invalid.';
+        } else if (statusCode == 423) {
+          return 'Account temporarily locked due to consecutive failed login attempts. Please try again in 15 minutes or reset your password.';
+        } else if (statusCode == 429) {
+          return 'Too many requests. Please slow down and try again in a few seconds.';
+        } else if (statusCode >= 500) {
+          return 'Our hive is temporarily unavailable due to high traffic. Please try again shortly.';
+        }
+      }
+
+      return _formatWithAction(
+        defaultMessage ?? 'Something went wrong. Please try again.',
+        action: effectiveAction,
+      );
+    }
     if (lower.contains('socketexception') ||
         lower.contains('failed host lookup') ||
         lower.contains('connection refused') ||
@@ -307,12 +375,15 @@ class AppErrorHandler {
       final parts = cleaned.split(': ');
       if (parts.length > 1) {
         final lastPart = parts.last.trim();
+        final lastLower = lastPart.toLowerCase();
         // If the last part is a clean human message without technical jargon, use it
-        if (!lastPart.contains('[') &&
-            !lastPart.contains('Exception') &&
-            !lastPart.contains('Error') &&
-            !lastPart.contains('Dio') &&
-            !lastPart.contains('http') &&
+        if (!lastLower.contains('[') &&
+            !lastLower.contains('exception') &&
+            !lastLower.contains('error') &&
+            !lastLower.contains('dio') &&
+            !lastLower.contains('http') &&
+            !lastLower.contains('requestoptions') &&
+            !lastLower.contains('validatestatus') &&
             lastPart.length < 80) {
           cleaned = lastPart;
         } else {
@@ -324,16 +395,19 @@ class AppErrorHandler {
     }
 
     // If the message still looks like a raw technical error or code
-    if (cleaned.contains('Exception') ||
-        cleaned.contains('Dio') ||
-        cleaned.contains('Http') ||
-        cleaned.contains('Socket') ||
-        cleaned.contains('Error: ') ||
-        cleaned.contains('failed host') ||
+    final finalLower = cleaned.toLowerCase();
+    if (finalLower.contains('exception') ||
+        finalLower.contains('dio') ||
+        finalLower.contains('http') ||
+        finalLower.contains('socket') ||
+        finalLower.contains('error: ') ||
+        finalLower.contains('failed host') ||
+        finalLower.contains('requestoptions') ||
+        finalLower.contains('validatestatus') ||
         cleaned.startsWith('{') ||
-        cleaned.contains('XMLHttpRequest') ||
-        cleaned.contains('dart:') ||
-        cleaned.contains('.dart')) {
+        finalLower.contains('xmlhttprequest') ||
+        finalLower.contains('dart:') ||
+        finalLower.contains('.dart')) {
       return defaultMessage ?? 'An unexpected issue occurred. Please try again.';
     }
 

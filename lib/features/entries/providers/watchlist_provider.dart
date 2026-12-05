@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/utils/error_handler.dart';
 import '../repositories/watchlist_repository.dart';
 
 class WatchlistState {
@@ -53,7 +54,13 @@ class WatchlistNotifier extends StateNotifier<WatchlistState> {
         clearError: true,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: AppErrorHandler.toUserFriendlyMessage(
+          e,
+          defaultMessage: 'Could not load your watchlist. Please try again.',
+        ),
+      );
     }
   }
 

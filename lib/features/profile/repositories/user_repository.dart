@@ -254,7 +254,12 @@ class UserRepository {
       }
     } catch (e) {
       if (e is Exception) rethrow;
-      throw Exception('Failed to compare watch histories: $e');
+      throw Exception(
+        AppErrorHandler.toUserFriendlyMessage(
+          e,
+          defaultMessage: 'Failed to compare watch histories. Please try again.',
+        ),
+      );
     }
 
     return <String, dynamic>{};

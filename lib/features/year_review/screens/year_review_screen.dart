@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/config/web_urls.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../models/year_review.dart';
 import '../providers/year_review_provider.dart';
@@ -214,7 +215,10 @@ class _YearReviewScreenState extends ConsumerState<YearReviewScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                error.toString().replaceFirst('Exception: ', ''),
+                AppErrorHandler.toUserFriendlyMessage(
+                  error,
+                  defaultMessage: 'Could not load your Year-End Review right now. Please try again.',
+                ),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: AppColors.textSecondary, fontSize: 13.5),
               ),

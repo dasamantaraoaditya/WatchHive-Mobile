@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/config/web_urls.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/instagram_share_helper.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../models/year_review.dart';
@@ -124,7 +125,10 @@ class _YearReviewShareSheetState extends State<YearReviewShareSheet> {
       }
     } catch (e) {
       if (mounted) {
-        WHAlert.showError(context, 'Failed to share story card: $e');
+        WHAlert.showError(
+          context,
+          AppErrorHandler.toUserFriendlyMessage(e, action: 'Failed to share story card'),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);
@@ -142,7 +146,10 @@ class _YearReviewShareSheetState extends State<YearReviewShareSheet> {
       await _shareImageFile(bytes);
     } catch (e) {
       if (mounted) {
-        WHAlert.showError(context, 'Failed to share review card: $e');
+        WHAlert.showError(
+          context,
+          AppErrorHandler.toUserFriendlyMessage(e, action: 'Failed to share review card'),
+        );
       }
     } finally {
       if (mounted) setState(() => _isSharing = false);

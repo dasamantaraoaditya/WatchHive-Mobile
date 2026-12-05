@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -239,6 +240,36 @@ void main() {
       await tester.tap(find.byTooltip('All Cards View'));
       await tester.pumpAndSettle();
       expect(find.byType(YearReviewShareCard), findsWidgets);
+    });
+
+    testWidgets('masks raw DioException errors behind user-friendly text', (tester) async {
+      final repo = _FakeYearReviewRepository(
+        onFetchMy: (_) async => throw DioException(
+          type: DioExceptionType.badResponse,
+          requestOptions: RequestOptions(path: '/stats/year-review'),
+          response: Response(
+            requestOptions: RequestOptions(path: '/stats/year-review'),
+            statusCode: 404,
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            yearReviewRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: const MaterialApp(
+            home: YearReviewScreen(initialYear: 2026),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unable to load Year-End Review'), findsOneWidget);
+      expect(find.textContaining('DioException'), findsNothing);
+      expect(find.textContaining('validateStatus'), findsNothing);
+      expect(find.textContaining('could not be found'), findsOneWidget);
     });
   });
 }

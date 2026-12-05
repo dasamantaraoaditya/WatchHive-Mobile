@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/router/app_route_observer.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../providers/feed_provider.dart';
 import '../widgets/comments_sheet.dart';
@@ -144,7 +145,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update follow: $e'),
+            content: Text(
+              AppErrorHandler.toUserFriendlyMessage(
+                e,
+                action: 'Failed to update follow',
+              ),
+            ),
             backgroundColor: AppColors.error,
           ),
         );

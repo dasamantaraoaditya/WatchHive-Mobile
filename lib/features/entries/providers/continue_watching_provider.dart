@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../shared/models/episode_progress.dart';
 import '../repositories/episode_repository.dart';
 
@@ -39,7 +40,13 @@ class ContinueWatchingNotifier extends StateNotifier<ContinueWatchingState> {
       final items = await _repo.getContinueWatching(limit: limit);
       state = state.copyWith(items: items, isLoading: false, clearError: true);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      state = state.copyWith(
+        isLoading: false,
+        error: AppErrorHandler.toUserFriendlyMessage(
+          e,
+          defaultMessage: 'Could not load your watching list. Please try again.',
+        ),
+      );
     }
   }
 

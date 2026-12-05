@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../core/config/web_urls.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../shared/models/user.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -118,7 +119,12 @@ class _AddFriendsSheetState extends ConsumerState<AddFriendsSheet> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update follow status: $e'),
+            content: Text(
+              AppErrorHandler.toUserFriendlyMessage(
+                e,
+                action: 'Failed to update follow status',
+              ),
+            ),
             backgroundColor: AppColors.error,
           ),
         );
