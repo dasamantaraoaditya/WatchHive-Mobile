@@ -90,6 +90,8 @@ class _WHFilterBarState extends State<WHFilterBar> {
       return 'Recent Log';
     } else if (lower.contains('oldest logged')) {
       return 'Oldest Log';
+    } else if (lower.contains('newly watched')) {
+      return 'New Watch';
     } else if (lower.contains('recently watched') || lower.contains('recent watch')) {
       return 'Recent Watch';
     } else if (lower.contains('oldest watched')) {

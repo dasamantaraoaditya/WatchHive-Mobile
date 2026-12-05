@@ -167,5 +167,20 @@ void main() {
       await watchingNotifier.deleteEntry('1');
       expect(watchingNotifier.state.entries.isEmpty, true);
     });
+
+    test('setSort passes completedAt sortBy and order accurately', () async {
+      final historyNotifier = EntriesNotifier(fakeRepo, isWatching: false);
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      historyNotifier.setSort('completedAt', 'desc');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(historyNotifier.state.sortBy, 'completedAt');
+      expect(historyNotifier.state.order, 'desc');
+
+      historyNotifier.setSort('completedAt', 'asc');
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(historyNotifier.state.sortBy, 'completedAt');
+      expect(historyNotifier.state.order, 'asc');
+    });
   });
 }

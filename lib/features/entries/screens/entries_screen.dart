@@ -391,8 +391,6 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   static const _watchingSortOptions = [
     WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
     WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
-    WHSortOption(value: 'createdAt-desc', label: 'Newly Added'),
-    WHSortOption(value: 'createdAt-asc', label: 'Oldest Added'),
     WHSortOption(value: 'title-asc', label: 'Title: A-Z'),
     WHSortOption(value: 'title-desc', label: 'Title: Z-A'),
   ];
@@ -400,9 +398,8 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   static const _historySortOptions = [
     WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
     WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
-    WHSortOption(value: 'createdAt-desc', label: 'Newly Added'),
-    WHSortOption(value: 'watchedAt-desc', label: 'Recently Watched'),
-    WHSortOption(value: 'watchedAt-asc', label: 'Oldest Watched'),
+    WHSortOption(value: 'completedAt-desc', label: 'Newly Watched'),
+    WHSortOption(value: 'completedAt-asc', label: 'Oldest Watched'),
     WHSortOption(value: 'rating-desc', label: 'Highest Rated'),
     WHSortOption(value: 'rating-asc', label: 'Lowest Rated'),
     WHSortOption(value: 'title-asc', label: 'Movie: A-Z'),

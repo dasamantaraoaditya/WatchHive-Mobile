@@ -78,7 +78,7 @@ void main() {
       expect(find.textContaining('Logged Apr 10'), findsOneWidget);
     });
 
-    testWidgets('WHFilterBar distinguishes logged, watched, and added short labels', (tester) async {
+    testWidgets('WHFilterBar distinguishes logged and newly/oldest watched short labels', (tester) async {
       String selected = 'loggedAt-desc';
 
       await tester.pumpWidget(
@@ -90,8 +90,8 @@ void main() {
               sortOptions: const [
                 WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
                 WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
-                WHSortOption(value: 'createdAt-desc', label: 'Newly Added'),
-                WHSortOption(value: 'watchedAt-desc', label: 'Recently Watched'),
+                WHSortOption(value: 'completedAt-desc', label: 'Newly Watched'),
+                WHSortOption(value: 'completedAt-asc', label: 'Oldest Watched'),
               ],
             ),
           ),
@@ -107,8 +107,8 @@ void main() {
 
       expect(find.text('Recently Logged'), findsOneWidget);
       expect(find.text('Oldest Logged'), findsOneWidget);
-      expect(find.text('Newly Added'), findsOneWidget);
-      expect(find.text('Recently Watched'), findsOneWidget);
+      expect(find.text('Newly Watched'), findsOneWidget);
+      expect(find.text('Oldest Watched'), findsOneWidget);
     });
   });
 }
