@@ -44,7 +44,7 @@ class EntriesRepository {
     String? type,
     String? search,
     bool? isWatching,
-    String sortBy = 'watchedAt',
+    String sortBy = 'loggedAt',
     String order = 'desc',
     int limit = 20,
     int offset = 0,
@@ -134,6 +134,7 @@ class EntriesRepository {
           watchLocation: data['watchLocation']?.toString(),
           createdAt: DateTime.now(),
           updatedAt: DateTime.now(),
+          loggedAt: DateTime.now(),
           isPendingSync: true,
           posterPath: data['posterPath']?.toString() ?? data['poster_path']?.toString(),
           backdropPath: data['backdropPath']?.toString() ?? data['backdrop_path']?.toString(),
@@ -166,6 +167,10 @@ class EntriesRepository {
           existing = await getEntryById(id);
         } catch (_) {}
 
+        final now = DateTime.now();
+        final isCompleting = existing != null &&
+            existing.isWatching &&
+            (data['isWatching'] == false || data['rating'] != null);
         final updated = (existing != null)
             ? existing.copyWith(
                 rating: (data['rating'] as num?)?.toDouble() ?? existing.rating,
@@ -174,6 +179,7 @@ class EntriesRepository {
                 tags: (data['tags'] as List<dynamic>?)?.map((t) => t.toString()).toList() ?? existing.tags,
                 isRewatch: data['isRewatch'] ?? existing.isRewatch,
                 isWatching: data['isWatching'] ?? existing.isWatching,
+                loggedAt: isCompleting ? now : existing.loggedAt,
                 isPendingSync: true,
               )
             : Entry(
@@ -182,8 +188,9 @@ class EntriesRepository {
                 tmdbId: (data['tmdbId'] as num?)?.toInt() ?? 0,
                 title: data['title']?.toString() ?? 'Watch Entry',
                 type: data['type']?.toString() ?? 'MOVIE',
-                watchedAt: DateTime.now(),
-                createdAt: DateTime.now(),
+                watchedAt: now,
+                createdAt: now,
+                loggedAt: now,
                 isPendingSync: true,
               );
 

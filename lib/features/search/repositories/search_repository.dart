@@ -148,9 +148,21 @@ class SearchRepository {
     return [];
   }
 
-  Future<List<User>> getSuggestedUsers() async {
+  Future<List<User>> getSuggestedUsers({
+    int limit = 20,
+    bool refresh = false,
+    List<String> excludeIds = const [],
+  }) async {
     try {
-      final response = await _api.get(ApiEndpoints.suggestedUsers);
+      final queryParams = <String, dynamic>{
+        'limit': limit,
+        if (refresh) 'refresh': 'true',
+        if (excludeIds.isNotEmpty) 'excludeIds': excludeIds.join(','),
+      };
+      final response = await _api.get(
+        ApiEndpoints.suggestedUsers,
+        queryParameters: queryParams,
+      );
       final data = response.data;
       List<dynamic> users = [];
       if (data is Map<String, dynamic> && data['users'] is List) {

@@ -7,16 +7,25 @@ import '../../../core/theme/app_colors.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../rankings/models/ranking_stack.dart';
 import '../../rankings/repositories/rankings_repository.dart';
+import '../../share/widgets/ranking_story_share_modal.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../shared/widgets/wh_skeleton.dart';
 
 class UserRankingsTab extends ConsumerStatefulWidget {
   final String userId;
+  final String? ownerDisplayName;
+  final String? ownerUsername;
+  final String? ownerAvatarUrl;
+  final String? highlightStackId;
   final ValueChanged<int>? onStacksCountChanged;
 
   const UserRankingsTab({
     super.key,
     required this.userId,
+    this.ownerDisplayName,
+    this.ownerUsername,
+    this.ownerAvatarUrl,
+    this.highlightStackId,
     this.onStacksCountChanged,
   });
 
@@ -215,11 +224,15 @@ class _UserRankingsTabState extends ConsumerState<UserRankingsTab> {
   }
 
   Widget _buildStackCard(RankingStack stack, bool isCurrentUser) {
+    final isHighlighted = widget.highlightStackId != null && widget.highlightStackId == stack.id;
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: isHighlighted ? AppColors.primary : AppColors.border,
+          width: isHighlighted ? 2.0 : 1.0,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,6 +297,28 @@ class _UserRankingsTabState extends ConsumerState<UserRankingsTab> {
                         ],
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.share_outlined, color: AppColors.textPrimary, size: 20),
+                    tooltip: 'Share Stack to Story',
+                    onPressed: () {
+                      final currentUser = ref.read(authStateProvider).value?.user;
+                      final effectiveName = widget.ownerDisplayName ??
+                          (isCurrentUser ? currentUser?.displayName : null);
+                      final effectiveUsername = widget.ownerUsername ??
+                          (isCurrentUser ? currentUser?.username : null);
+                      final effectiveAvatar = widget.ownerAvatarUrl ??
+                          (isCurrentUser ? currentUser?.profilePictureUrl : null);
+
+                      RankingStoryShareModal.show(
+                        context,
+                        stack: stack,
+                        items: stack.items,
+                        ownerDisplayName: effectiveName,
+                        ownerUsername: effectiveUsername,
+                        ownerAvatarUrl: effectiveAvatar,
+                      );
+                    },
                   ),
                   if (isCurrentUser)
                     IconButton(

@@ -456,6 +456,11 @@ class PushNotificationService {
           return;
         }
         break;
+
+      case 'YEAR_REVIEW':
+        final yr = int.tryParse(data['year']?.toString() ?? '') ?? DateTime.now().year;
+        context.push('/year-review?year=$yr');
+        return;
     }
 
     // Fallback: If explicit deep-link URL is provided

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/router/app_route_observer.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/error_handler.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../providers/feed_provider.dart';
 import '../widgets/comments_sheet.dart';
@@ -16,6 +17,7 @@ import '../../entries/screens/add_entry_sheet.dart';
 import '../widgets/wh_feed_card.dart';
 import '../widgets/smart_suggest_hero_card.dart';
 import '../widgets/feed_add_friends_card.dart';
+import '../widgets/year_review_announcement_banner.dart';
 import '../../onboarding/widgets/screen_guide_dialog.dart';
 import '../../profile/widgets/add_friends_sheet.dart';
 import '../../profile/repositories/user_repository.dart';
@@ -39,6 +41,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   bool _hasCheckedTour = false;
   bool _hasSyncedPush = false;
   bool _isFriendsBannerDismissed = false;
+  bool _isYearReviewBannerChecked = false;
+  bool _isYearReviewBannerDismissed = false;
   List<User> _suggestedUsers = [];
   final Map<String, bool> _followingMap = {};
   final Map<String, bool> _loadingFollowMap = {};
@@ -55,6 +59,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       if (mounted) {
         ref.read(feedProvider.notifier).onArrivedAtFeed();
         _checkFriendsBannerDismissed();
+        _checkYearReviewBannerDismissed();
         _refreshFollowStatsOnce();
       }
     });
@@ -72,12 +77,70 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     }
   }
 
-  Future<void> _fetchSuggestedFriends() async {
+  Future<void> _checkYearReviewBannerDismissed() async {
+    final user = ref.read(authStateProvider).value?.user;
+    if (user == null || user.id.isEmpty) return;
+    final year = DateTime.now().year;
+    final key = YearReviewAnnouncementBanner.campaignKeyForYear(year);
+    final dismissedOnServer = user.isAnnouncementDismissed(key);
+    final dismissedLocally = await YearReviewAnnouncementBanner.isDismissedLocally(user.id, year);
+    if (mounted) {
+      setState(() {
+        _isYearReviewBannerChecked = true;
+        _isYearReviewBannerDismissed = dismissedOnServer || dismissedLocally;
+      });
+    }
+  }
+
+  void _dismissYearReviewBanner() {
+    final year = DateTime.now().year;
+    final key = YearReviewAnnouncementBanner.campaignKeyForYear(year);
+    setState(() {
+      _isYearReviewBannerChecked = true;
+      _isYearReviewBannerDismissed = true;
+    });
+    final user = ref.read(authStateProvider).value?.user;
+    if (user != null && user.id.isNotEmpty) {
+      YearReviewAnnouncementBanner.setDismissedLocally(user.id, year);
+      final updatedPrefs = Map<String, dynamic>.from(user.preferences ?? {});
+      final existingDismissed = updatedPrefs['dismissedAnnouncements'] is Map
+          ? Map<String, dynamic>.from(updatedPrefs['dismissedAnnouncements'] as Map)
+          : <String, dynamic>{};
+      existingDismissed[key] = true;
+      updatedPrefs['dismissedAnnouncements'] = existingDismissed;
+      ref.read(authStateProvider.notifier).updateUser(
+            user.copyWith(preferences: updatedPrefs),
+          );
+      ref.read(userRepositoryProvider).dismissAnnouncement(key);
+    }
+  }
+
+  void _openYearReviewFromBanner() {
+    final year = DateTime.now().year;
+    _dismissYearReviewBanner();
+    context.push('/year-review?year=$year');
+  }
+
+  final Set<String> _seenSuggestedIds = {};
+
+  Future<void> _fetchSuggestedFriends({bool refresh = false}) async {
     if (_isLoadingSuggested) return;
     _isLoadingSuggested = true;
     try {
-      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers();
+      final results = await ref.read(searchRepositoryProvider).getSuggestedUsers(
+            refresh: refresh,
+            excludeIds: refresh ? _seenSuggestedIds.toList() : const [],
+          );
       if (mounted) {
+        final ids = results.map((u) => u.id).toList();
+        final hasUnseen = ids.any((id) => !_seenSuggestedIds.contains(id));
+        if (!hasUnseen) {
+          _seenSuggestedIds
+            ..clear()
+            ..addAll(ids);
+        } else {
+          _seenSuggestedIds.addAll(ids);
+        }
         setState(() {
           _suggestedUsers = results;
           _isLoadingSuggested = false;
@@ -130,7 +193,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update follow: $e'),
+            content: Text(
+              AppErrorHandler.toUserFriendlyMessage(
+                e,
+                action: 'Failed to update follow',
+              ),
+            ),
             backgroundColor: AppColors.error,
           ),
         );
@@ -273,6 +341,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
       if (u != null && u.id.isNotEmpty) {
         if (!_hasCheckedTour) _checkTourOnce();
         if (!_hasSyncedPush) _syncPushNotificationsOnce();
+        if (!_isYearReviewBannerChecked) _checkYearReviewBannerDismissed();
       }
     });
 
@@ -308,6 +377,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
             onRefresh: () async {
               HapticFeedback.lightImpact();
               await ref.read(feedProvider.notifier).loadFeed(isRefresh: true);
+              final user = ref.read(authStateProvider).value?.user;
+              if (!_isFriendsBannerDismissed &&
+                  user != null &&
+                  user.followingCount == 0) {
+                await _fetchSuggestedFriends(refresh: true);
+              }
             },
             child: CustomScrollView(
               controller: _scrollController,
@@ -361,6 +436,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                     ),
                   ],
                 ),
+                if (currentUser != null &&
+                    currentUser.id.isNotEmpty &&
+                    _isYearReviewBannerChecked &&
+                    !_isYearReviewBannerDismissed &&
+                    !currentUser.isAnnouncementDismissed(
+                      YearReviewAnnouncementBanner.campaignKeyForYear(DateTime.now().year),
+                    ))
+                  SliverToBoxAdapter(
+                    child: YearReviewAnnouncementBanner(
+                      year: DateTime.now().year,
+                      onOpen: _openYearReviewFromBanner,
+                      onDismiss: _dismissYearReviewBanner,
+                    ),
+                  ),
                 const SliverToBoxAdapter(
                   child: SmartSuggestHeroCard(),
                 ),
@@ -415,6 +504,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                             isLiked: isLiked,
                             isOwnEntry: currentUser?.id == entry.userId,
                             onLike: () => ref.read(feedProvider.notifier).toggleLike(entry.id),
+                            onDismiss: (entry.isNews || entry.isSuggestion)
+                                ? () => ref.read(feedProvider.notifier).dismissEditorialItem(entry.id)
+                                : null,
                             onCommentTap: () => CommentsSheet.show(
                               context,
                               entryId: entry.id,

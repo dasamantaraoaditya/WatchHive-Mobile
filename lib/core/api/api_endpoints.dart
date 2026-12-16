@@ -92,6 +92,7 @@ class ApiEndpoints {
   // Users
   static const String me = '/users/me';
   static const String userPreferences = '/users/me/preferences';
+  static const String dismissAnnouncement = '/users/me/announcements/dismiss';
   static const String deleteAccount = '/users/me';
   static String user(String id) => '/users/$id';
   static const String searchUsers = '/users/search';
@@ -155,6 +156,8 @@ class ApiEndpoints {
   // Stats
   static const String stats = '/stats';
   static const String detailedStats = '/stats/detailed';
+  static const String yearReview = '/stats/year-review';
+  static String publicYearReview(String identifier) => '/stats/year-review/public/$identifier';
 
   // Data management
   static const String dataExport = '/data/export';

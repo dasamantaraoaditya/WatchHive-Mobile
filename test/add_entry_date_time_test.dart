@@ -2,8 +2,61 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:watchhive_mobile/features/entries/repositories/entries_repository.dart';
 import 'package:watchhive_mobile/features/entries/screens/add_entry_sheet.dart';
+import 'package:watchhive_mobile/features/search/repositories/search_repository.dart';
 import 'package:watchhive_mobile/shared/models/entry.dart';
+import 'package:watchhive_mobile/shared/models/user.dart';
+
+class _StubEntriesRepository implements EntriesRepository {
+  Map<String, dynamic>? lastCreatedPayload;
+
+  @override
+  Future<({bool hasWatched, int watchCount, Entry? existingEntry})> checkPreviousWatch(
+    int tmdbId, {
+    int? season,
+    List<int>? seasons,
+  }) async {
+    return (hasWatched: false, watchCount: 0, existingEntry: null);
+  }
+
+  @override
+  Future<Entry> createEntry(Map<String, dynamic> data) async {
+    lastCreatedPayload = Map<String, dynamic>.from(data);
+    return Entry(
+      id: 'new-entry-1',
+      userId: 'user-1',
+      tmdbId: (data['tmdbId'] as num?)?.toInt() ?? 0,
+      title: data['title']?.toString() ?? 'Movie',
+      type: data['type']?.toString() ?? 'MOVIE',
+      watchedAt: DateTime.now(),
+      createdAt: DateTime.now(),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubSearchRepository implements SearchRepository {
+  @override
+  Future<Map<String, dynamic>> getMovieDetails(int tmdbId) async => {
+        'id': tmdbId,
+        'title': 'Fight Club',
+        'poster_path': '/poster.jpg',
+      };
+
+  @override
+  Future<Map<String, dynamic>> getTvDetails(int tmdbId) async => {
+        'id': tmdbId,
+        'name': 'Severance',
+        'poster_path': '/poster.jpg',
+        'number_of_seasons': 2,
+      };
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('AddEntrySheet Date & Time Selection Tests', () {
@@ -137,6 +190,62 @@ void main() {
       // Verify the sheet closed
       expect(sheetDismissed, isTrue);
       expect(find.text('Save Changes ✨'), findsNothing);
+    });
+
+    test('normalizeEntryType converts lowercase and shorthand media types to canonical enum values', () {
+      expect(AddEntrySheet.normalizeEntryType('movie'), equals('MOVIE'));
+      expect(AddEntrySheet.normalizeEntryType('MOVIE'), equals('MOVIE'));
+      expect(AddEntrySheet.normalizeEntryType('film'), equals('MOVIE'));
+      expect(AddEntrySheet.normalizeEntryType('tv'), equals('TV_SHOW'));
+      expect(AddEntrySheet.normalizeEntryType('TV'), equals('TV_SHOW'));
+      expect(AddEntrySheet.normalizeEntryType('tv_show'), equals('TV_SHOW'));
+      expect(AddEntrySheet.normalizeEntryType('series'), equals('TV_SHOW'));
+      expect(AddEntrySheet.normalizeEntryType('episode'), equals('EPISODE'));
+      expect(AddEntrySheet.normalizeEntryType(null), equals('MOVIE'));
+    });
+
+    testWidgets('prefills movie card cleanly and submits canonical MOVIE type + ISO date when opened with lowercase prefillType', (tester) async {
+      final stubEntries = _StubEntriesRepository();
+      final stubSearch = _StubSearchRepository();
+      final suggestor = User(
+        id: '11111111-1111-4111-8111-111111111111',
+        username: 'friend_user',
+        createdAt: DateTime.now(),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            entriesRepositoryProvider.overrideWithValue(stubEntries),
+            searchRepositoryProvider.overrideWithValue(stubSearch),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: AddEntrySheet(
+                prefillTmdbId: 550,
+                prefillType: 'movie',
+                prefillTitle: 'Fight Club',
+                prefillSuggestor: suggestor,
+                prefillSuggestedByUserId: suggestor.id,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fight Club'), findsOneWidget);
+      expect(find.text('🎬 MOVIE'), findsOneWidget);
+
+      await tester.tap(find.text('Log Watch'));
+      await tester.pumpAndSettle();
+
+      expect(stubEntries.lastCreatedPayload, isNotNull);
+      expect(stubEntries.lastCreatedPayload!['type'], equals('MOVIE'));
+      expect(stubEntries.lastCreatedPayload!['tmdbId'], equals(550));
+      expect(stubEntries.lastCreatedPayload!['watchedAt'], isNotNull);
+      expect(DateTime.tryParse(stubEntries.lastCreatedPayload!['watchedAt'].toString()), isNotNull);
     });
   });
 }

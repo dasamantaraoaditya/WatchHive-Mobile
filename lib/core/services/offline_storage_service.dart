@@ -84,7 +84,7 @@ class OfflineStorageService {
 
       _db = await openDatabase(
         path,
-        version: 3,
+        version: 4,
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await db.execute('''
@@ -106,6 +106,30 @@ class OfflineStorageService {
               )
             ''');
           }
+          if (oldVersion < 4) {
+            try {
+              await db.execute('ALTER TABLE cached_entries ADD COLUMN loggedAt TEXT');
+            } catch (_) {}
+            final existingRows = await db.query('cached_entries', columns: ['id', 'watchedAt', 'jsonData']);
+            for (final row in existingRows) {
+              String? loggedIso = row['watchedAt'] as String?;
+              final jsonStr = row['jsonData'] as String?;
+              if (jsonStr != null && jsonStr.isNotEmpty) {
+                try {
+                  final parsed = jsonDecode(jsonStr) as Map<String, dynamic>;
+                  loggedIso = (parsed['loggedAt'] ?? parsed['completedAt'] ?? parsed['createdAt'] ?? loggedIso)?.toString();
+                } catch (_) {}
+              }
+              if (loggedIso != null && loggedIso.isNotEmpty) {
+                await db.update(
+                  'cached_entries',
+                  {'loggedAt': loggedIso},
+                  where: 'id = ?',
+                  whereArgs: [row['id']],
+                );
+              }
+            }
+          }
         },
         onCreate: (db, version) async {
           await db.execute('''
@@ -116,6 +140,7 @@ class OfflineStorageService {
               type TEXT,
               isWatching INTEGER,
               watchedAt TEXT,
+              loggedAt TEXT,
               jsonData TEXT,
               cachedAt INTEGER,
               isPendingSync INTEGER
@@ -202,6 +227,7 @@ class OfflineStorageService {
             'type': e.type,
             'isWatching': e.isWatching ? 1 : 0,
             'watchedAt': e.watchedAt.toIso8601String(),
+            'loggedAt': e.effectiveLoggedAt.toIso8601String(),
             'jsonData': jsonEncode(e.toFullJson()),
             'cachedAt': DateTime.now().millisecondsSinceEpoch,
             'isPendingSync': e.isPendingSync ? 1 : 0,
@@ -238,6 +264,7 @@ class OfflineStorageService {
           'type': entry.type,
           'isWatching': entry.isWatching ? 1 : 0,
           'watchedAt': entry.watchedAt.toIso8601String(),
+          'loggedAt': entry.effectiveLoggedAt.toIso8601String(),
           'jsonData': jsonEncode(entry.toFullJson()),
           'cachedAt': DateTime.now().millisecondsSinceEpoch,
           'isPendingSync': entry.isPendingSync ? 1 : 0,
@@ -275,7 +302,7 @@ class OfflineStorageService {
       if (userId != null && userId.isNotEmpty) {
         list = list.where((e) => e.userId == userId).toList();
       }
-      list.sort((a, b) => b.watchedAt.compareTo(a.watchedAt));
+      list.sort((a, b) => b.effectiveLoggedAt.compareTo(a.effectiveLoggedAt));
       return list;
     }
 
@@ -300,7 +327,7 @@ class OfflineStorageService {
         'cached_entries',
         where: whereClauses.isNotEmpty ? whereClauses.join(' AND ') : null,
         whereArgs: whereArgs.isNotEmpty ? whereArgs : null,
-        orderBy: 'watchedAt DESC',
+        orderBy: 'COALESCE(loggedAt, watchedAt) DESC',
       );
 
       final entries = <Entry>[];

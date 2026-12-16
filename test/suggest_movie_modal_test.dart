@@ -71,7 +71,11 @@ class _FakeSearchRepository extends SearchRepository {
   _FakeSearchRepository() : super(ApiClient(_FakeAuthManager()));
 
   @override
-  Future<List<User>> getSuggestedUsers() async {
+  Future<List<User>> getSuggestedUsers({
+    int limit = 20,
+    bool refresh = false,
+    List<String> excludeIds = const [],
+  }) async {
     getSuggestedUsersCalled = true;
     return [
       User(

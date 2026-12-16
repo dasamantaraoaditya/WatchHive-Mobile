@@ -19,6 +19,7 @@ import '../../features/entries/screens/movie_details_screen.dart';
 import '../../features/mindlens/screens/mindlens_screen.dart';
 import '../../features/profile/screens/compare_history_screen.dart';
 import '../../features/rankings/screens/rankings_screen.dart';
+import '../../features/year_review/screens/year_review_screen.dart';
 import '../../features/profile/screens/privacy_policy_screen.dart';
 import '../../features/support/screens/support_screen.dart';
 import '../../shared/models/user.dart';
@@ -74,6 +75,8 @@ String? normalizeIncomingRoute(Uri uri) {
         host == 'entries' ||
         host == 'search' ||
         host == 'notifications' ||
+        host == 'rankings' ||
+        host == 'year-review' ||
         host == 'forgot-password' ||
         host == 'reset-password' ||
         host == 'verify-email') {
@@ -132,7 +135,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           state.matchedLocation.startsWith('/verify-email');
       final isPublicPage = isAuthPage ||
           state.matchedLocation.startsWith('/privacy-policy') ||
-          state.matchedLocation.startsWith('/support');
+          state.matchedLocation.startsWith('/support') ||
+          state.matchedLocation.startsWith('/year-review/');
 
       // Preserve deep link destination if navigating during initial cold start / loading
       if (!isSplash &&
@@ -140,6 +144,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           !isPublicPage &&
           (state.matchedLocation.startsWith('/details') ||
               state.matchedLocation.startsWith('/profile') ||
+              state.matchedLocation.startsWith('/rankings') ||
+              state.matchedLocation.startsWith('/year-review') ||
               state.matchedLocation.startsWith('/entry'))) {
         final currentFullUri = state.uri.toString();
         if (currentFullUri != '/feed' && currentFullUri != '/splash') {
@@ -311,6 +317,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => UserProfileScreen(
           userId: state.pathParameters['id']!,
           initialUser: state.extra as User?,
+          initialTab: state.uri.queryParameters['tab'],
+          initialStackId: state.uri.queryParameters['stackId'],
         ),
       ),
       GoRoute(
@@ -426,6 +434,41 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return RankingsScreen(
             initialStackId: stackId,
             autoOpenEdit: autoOpenEdit,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/rankings/:id',
+        redirect: (context, state) => '/rankings?stackId=${state.pathParameters['id']}',
+      ),
+      GoRoute(
+        path: '/watch-hive/rankings',
+        redirect: (context, state) {
+          final query = state.uri.hasQuery ? '?${state.uri.query}' : '';
+          return '/rankings$query';
+        },
+      ),
+      GoRoute(
+        path: '/watch-hive/rankings/:id',
+        redirect: (context, state) => '/rankings?stackId=${state.pathParameters['id']}',
+      ),
+      GoRoute(
+        path: '/year-review',
+        builder: (context, state) {
+          final yearParam = int.tryParse(state.uri.queryParameters['year'] ?? '');
+          return YearReviewScreen(initialYear: yearParam);
+        },
+      ),
+      GoRoute(
+        path: '/year-review/:year/:username',
+        builder: (context, state) {
+          final yearParam = int.tryParse(state.pathParameters['year'] ?? '');
+          final username = state.pathParameters['username'];
+          final token = state.uri.queryParameters['token'];
+          return YearReviewScreen(
+            initialYear: yearParam,
+            identifier: username,
+            token: token,
           );
         },
       ),

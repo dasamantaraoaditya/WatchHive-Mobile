@@ -110,6 +110,14 @@ class User {
     return list?.map((e) => e.toString()).toList() ?? const [];
   }
 
+  bool isAnnouncementDismissed(String key) {
+    final map = preferences?['dismissedAnnouncements'];
+    if (map is Map) {
+      return map[key] == true;
+    }
+    return false;
+  }
+
   static int _parseInt(dynamic val) {
     if (val == null) return 0;
     if (val is num) return val.toInt();

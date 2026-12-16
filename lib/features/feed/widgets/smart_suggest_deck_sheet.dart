@@ -160,7 +160,7 @@ class _SmartSuggestDeckSheetState extends ConsumerState<SmartSuggestDeckSheet> {
       backgroundColor: Colors.transparent,
       builder: (ctx) => AddEntrySheet(
         prefillTmdbId: item.tmdbId,
-        prefillType: item.mediaType == 'tv' ? 'tv' : 'movie',
+        prefillType: item.mediaType.toLowerCase().contains('tv') ? 'TV_SHOW' : 'MOVIE',
         prefillTitle: item.title,
         prefillPosterPath: item.posterPath,
         prefillSuggestor: item.suggestedBy,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_manager.dart';
+import '../utils/error_handler.dart';
 import 'api_endpoints.dart';
 
 /// Singleton Dio client with JWT auth interceptors and token refresh.
@@ -34,6 +35,7 @@ class ApiClient {
         responseBody: false,
         error: true,
       ),
+      _UserFriendlyErrorInterceptor(),
     ]);
   }
 
@@ -309,5 +311,40 @@ class _TmdBCacheInterceptor extends Interceptor {
     }
 
     handler.next(err);
+  }
+}
+
+/// A [DioException] subtype that preserves status codes, types, and response
+/// metadata for programmatic handling while masking raw technical output
+/// behind [AppErrorHandler] whenever converted to a string.
+class UserFriendlyDioException extends DioException {
+  final String userMessage;
+
+  UserFriendlyDioException._({
+    required DioException source,
+    required this.userMessage,
+  }) : super(
+          requestOptions: source.requestOptions,
+          response: source.response,
+          type: source.type,
+          error: source.error,
+          stackTrace: source.stackTrace,
+          message: userMessage,
+        );
+
+  factory UserFriendlyDioException.from(DioException source) {
+    if (source is UserFriendlyDioException) return source;
+    final clean = AppErrorHandler.toUserFriendlyMessage(source);
+    return UserFriendlyDioException._(source: source, userMessage: clean);
+  }
+
+  @override
+  String toString() => userMessage;
+}
+
+class _UserFriendlyErrorInterceptor extends Interceptor {
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) {
+    handler.next(UserFriendlyDioException.from(err));
   }
 }

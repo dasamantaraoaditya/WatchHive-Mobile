@@ -69,7 +69,11 @@ class FakeSearchRepository implements SearchRepository {
   }
 
   @override
-  Future<List<User>> getSuggestedUsers() async {
+  Future<List<User>> getSuggestedUsers({
+    int limit = 20,
+    bool refresh = false,
+    List<String> excludeIds = const [],
+  }) async {
     return [];
   }
 

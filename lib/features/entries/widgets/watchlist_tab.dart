@@ -109,7 +109,6 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
     final itemId = item['id'] as String?;
     final tmdbId = (item['tmdbId'] as num?)?.toInt() ?? 0;
     final isTv = (item['mediaType'] as String? ?? 'movie').toLowerCase().contains('tv');
-    final mediaType = isTv ? 'TV_SHOW' : 'MOVIE';
     final suggestedByUser = item['suggestedByUser'] as Map<String, dynamic>?;
     final suggestedByUserId = item['suggestedByUserId'] as String? ?? suggestedByUser?['id'] as String?;
     final suggestorUsername = suggestedByUser?['username'] as String? ?? item['suggestedByUsername'] as String?;
@@ -169,7 +168,7 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
       backgroundColor: Colors.transparent,
       builder: (_) => AddEntrySheet(
         prefillTmdbId: tmdbId > 0 ? tmdbId : null,
-        prefillType: mediaType,
+        prefillType: isTv ? 'TV_SHOW' : 'MOVIE',
         prefillTitle: effectiveTitle.isNotEmpty && effectiveTitle != 'Untitled' && effectiveTitle.toLowerCase() != 'this title'
             ? effectiveTitle
             : null,

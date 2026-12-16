@@ -6,6 +6,7 @@ class RankedItem {
   final int orderIndex;
   final String? title;
   final String? posterPath;
+  final String? backdropPath;
   final String? releaseDate;
   final double? voteAverage;
   final double? localRating;
@@ -23,6 +24,7 @@ class RankedItem {
     required this.orderIndex,
     this.title,
     this.posterPath,
+    this.backdropPath,
     this.releaseDate,
     this.voteAverage,
     this.localRating,
@@ -77,6 +79,11 @@ class RankedItem {
         (json['backdrop_path'] as String?) ??
         (tmdbData?['backdrop_path'] as String?);
 
+    final resolvedBackdrop = (json['backdropPath'] as String?) ??
+        (json['backdrop_path'] as String?) ??
+        (mediaData?['backdrop_path'] as String?) ??
+        (tmdbData?['backdrop_path'] as String?);
+
     return RankedItem(
       id: json['id'] as String? ?? '',
       listId: json['listId'] as String? ?? '',
@@ -85,6 +92,7 @@ class RankedItem {
       orderIndex: (json['orderIndex'] as num?)?.toInt() ?? 0,
       title: resolvedTitle,
       posterPath: resolvedPoster,
+      backdropPath: resolvedBackdrop,
       releaseDate: (json['releaseDate'] as String?) ?? (json['release_date'] as String?) ?? (tmdbData?['release_date'] as String?),
       voteAverage: parseDouble(json['voteAverage'] ?? json['vote_average'] ?? tmdbData?['vote_average']),
       localRating: parseDouble(json['localRating'] ?? json['rating'] ?? json['userRating']),
@@ -104,6 +112,7 @@ class RankedItem {
         'orderIndex': orderIndex,
         'title': title,
         'posterPath': posterPath,
+        'backdropPath': backdropPath,
         'releaseDate': releaseDate,
         'voteAverage': voteAverage,
         'localRating': localRating,
@@ -122,6 +131,7 @@ class RankedItem {
     int? orderIndex,
     String? title,
     String? posterPath,
+    String? backdropPath,
     String? releaseDate,
     double? voteAverage,
     double? localRating,
@@ -139,6 +149,7 @@ class RankedItem {
         orderIndex: orderIndex ?? this.orderIndex,
         title: title ?? this.title,
         posterPath: posterPath ?? this.posterPath,
+        backdropPath: backdropPath ?? this.backdropPath,
         releaseDate: releaseDate ?? this.releaseDate,
         voteAverage: voteAverage ?? this.voteAverage,
         localRating: localRating ?? this.localRating,

@@ -30,6 +30,7 @@ class WHFeedCard extends ConsumerStatefulWidget {
   final VoidCallback? onCommentTap;
   final VoidCallback onUserTap;
   final VoidCallback onMediaTap;
+  final VoidCallback? onDismiss;
   final bool initiallyExpandedReview;
 
   const WHFeedCard({
@@ -42,6 +43,7 @@ class WHFeedCard extends ConsumerStatefulWidget {
     this.onCommentTap,
     required this.onUserTap,
     required this.onMediaTap,
+    this.onDismiss,
     this.initiallyExpandedReview = false,
   });
 
@@ -124,8 +126,13 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
 
   void _handleQuickLog() {
     HapticFeedback.lightImpact();
-    final prefilledSuggestor = widget.isOwnEntry ? null : (widget.entry.suggestedByUser ?? widget.entry.user);
-    final prefilledSuggestorId = widget.isOwnEntry ? null : (widget.entry.suggestedByUserId ?? widget.entry.user?.id);
+    final isEditorial = widget.entry.isNews || widget.entry.isSuggestion || widget.entry.user == null;
+    final prefilledSuggestor = (widget.isOwnEntry || isEditorial)
+        ? null
+        : (widget.entry.suggestedByUser ?? widget.entry.user);
+    final prefilledSuggestorId = (widget.isOwnEntry || isEditorial)
+        ? null
+        : (widget.entry.suggestedByUserId ?? widget.entry.user?.id);
 
     showModalBottomSheet(
       context: context,
@@ -139,6 +146,7 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
         prefillPosterPath: widget.entry.posterPath,
         prefillSuggestor: prefilledSuggestor,
         prefillSuggestedByUserId: prefilledSuggestorId,
+        prefillSeason: widget.entry.newsSeasonNumber ?? widget.entry.currentSeason,
       ),
     );
   }
@@ -166,8 +174,11 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
     final inWatchlistAsync = hasValidTmdb ? ref.watch(isInWatchlistProvider(entry.tmdbId)) : null;
     final inWatchlist = _inWatchlistLocal ?? inWatchlistAsync?.valueOrNull ?? false;
 
-    final isSuggestion = entry.isSuggestion || entry.user == null;
+    final isNews = entry.isNews || entry.type == 'NEWS';
+    final isSuggestion = !isNews && (entry.isSuggestion || entry.user == null);
+    final isEditorial = isNews || isSuggestion;
     final displayName = () {
+      if (isNews) return 'WatchersHive News';
       if (isSuggestion) return 'WatchersHive';
       final dn = entry.user?.displayName?.trim();
       if (dn != null && dn.isNotEmpty) return dn;
@@ -179,6 +190,7 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
     }();
 
     final actionText = () {
+      if (isNews) return 'shares an update';
       if (isSuggestion) return 'recommends';
       if (entry.isWatching) return 'started watching';
       if (entry.completedAt != null || entry.startedAt != null) return 'completed watching';
@@ -188,10 +200,13 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: isNews ? AppColors.background : AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: isSuggestion ? AppColors.primary.withValues(alpha: 0.4) : AppColors.border,
+          color: isNews
+              ? AppColors.primary.withValues(alpha: 0.6)
+              : (isSuggestion ? AppColors.primary.withValues(alpha: 0.4) : AppColors.border),
+          width: isNews ? 1.4 : 1.0,
         ),
       ),
       child: Column(
@@ -204,8 +219,8 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 GestureDetector(
-                  onTap: isSuggestion ? null : onUserTap,
-                  child: isSuggestion
+                  onTap: isEditorial ? null : onUserTap,
+                  child: isEditorial
                       ? Container(
                           width: 38,
                           height: 38,
@@ -213,7 +228,11 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                             color: AppColors.primary,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.auto_awesome, color: Colors.black, size: 20),
+                          child: Icon(
+                            isNews ? Icons.newspaper_rounded : Icons.auto_awesome,
+                            color: Colors.black,
+                            size: 20,
+                          ),
                         )
                       : WHAvatar(
                           imageUrl: entry.user?.profilePictureUrl,
@@ -228,7 +247,7 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                     children: [
                       // User Name + Action Sentence (Tappable with profile redirect, ellipsis for long names)
                       GestureDetector(
-                        onTap: isSuggestion ? null : onUserTap,
+                        onTap: isEditorial ? null : onUserTap,
                         behavior: HitTestBehavior.opaque,
                         child: Text.rich(
                           TextSpan(
@@ -261,6 +280,55 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                         ),
                       ),
 
+                      // News Badge Pill (Golden Contrast Rule: black text on Honey Gold)
+                      if (isNews) ...[
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                entry.newsBadgeLabel ?? entry.suggestionReason ?? '🗞️ LATEST NEWS',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                            if (entry.newsPreferenceTag != null && entry.newsPreferenceTag!.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceElevated,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
+                                ),
+                                child: Text(
+                                  entry.newsPreferenceTag!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+
                       // Recommendation reason for suggestions (no @user_id shown)
                       if (isSuggestion) ...[
                         const SizedBox(height: 2),
@@ -272,7 +340,7 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                             fontFamily: 'Inter',
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
+                            color: AppColors.primaryDark,
                           ),
                         ),
                       ],
@@ -466,7 +534,21 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                   ),
                   const SizedBox(width: 4),
                 ],
-                if (!widget.isOwnEntry && !isSuggestion && entry.user != null) ...[
+                if (isEditorial && widget.onDismiss != null) ...[
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 17, color: AppColors.textMuted),
+                      tooltip: 'Dismiss',
+                      padding: EdgeInsets.zero,
+                      splashRadius: 16,
+                      onPressed: widget.onDismiss,
+                    ),
+                  ),
+                ],
+                if (!widget.isOwnEntry && !isEditorial && entry.user != null) ...[
                   const SizedBox(width: 2),
                   SizedBox(
                     width: 24,
@@ -543,13 +625,15 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
             child: Row(
               children: [
                 Icon(
-                  isSuggestion
-                      ? Icons.auto_awesome_rounded
-                      : (entry.isWatching
-                          ? Icons.play_circle_outline_rounded
-                          : (entry.completedAt != null || entry.startedAt != null ? Icons.check_circle_outline_rounded : Icons.schedule_rounded)),
+                  isNews
+                      ? Icons.newspaper_rounded
+                      : (isSuggestion
+                          ? Icons.auto_awesome_rounded
+                          : (entry.isWatching
+                              ? Icons.play_circle_outline_rounded
+                              : (entry.completedAt != null || entry.startedAt != null ? Icons.check_circle_outline_rounded : Icons.schedule_rounded))),
                   size: 14,
-                  color: isSuggestion ? AppColors.primary : AppColors.textMuted,
+                  color: isEditorial ? AppColors.primaryDark : AppColors.textMuted,
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -557,21 +641,23 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: isSuggestion
-                              ? (entry.suggestionReason ?? 'Recommended for You')
-                              : (entry.isWatching
-                                  ? 'Started watching • '
-                                  : (entry.completedAt != null || entry.startedAt != null
-                                      ? 'Completed watching • '
-                                      : (entry.review != null && entry.review!.isNotEmpty ? 'Reviewed • ' : 'Logged • '))),
+                          text: isNews
+                              ? '${entry.newsSourceLabel ?? 'Latest News Update'}${entry.newsReleaseDate != null && entry.newsReleaseDate!.isNotEmpty ? ' • ${entry.newsReleaseDate}' : ''}'
+                              : (isSuggestion
+                                  ? (entry.suggestionReason ?? 'Recommended for You')
+                                  : (entry.isWatching
+                                      ? 'Started watching • '
+                                      : (entry.completedAt != null || entry.startedAt != null
+                                          ? 'Completed watching • '
+                                          : (entry.review != null && entry.review!.isNotEmpty ? 'Reviewed • ' : 'Logged • ')))),
                           style: TextStyle(
                             fontFamily: 'Inter',
                             fontSize: 12,
-                            fontWeight: isSuggestion ? FontWeight.w600 : FontWeight.w500,
-                            color: isSuggestion ? AppColors.primary : AppColors.textMuted,
+                            fontWeight: isEditorial ? FontWeight.w600 : FontWeight.w500,
+                            color: isEditorial ? AppColors.primaryDark : AppColors.textMuted,
                           ),
                         ),
-                        if (!isSuggestion)
+                        if (!isEditorial)
                           TextSpan(
                             text: _formatFullTimestamp(entry.activityDate),
                             style: const TextStyle(
@@ -591,12 +677,21 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
             ),
           ),
 
-          // Review / MindLens Insight Quote Box
-          if (entry.review != null && entry.review!.trim().isNotEmpty) ...[
+          // News Headline / Review / MindLens Insight Box
+          if (isNews
+              ? ((entry.newsHeadline?.trim().isNotEmpty ?? false) || (entry.review?.trim().isNotEmpty ?? false))
+              : (entry.review != null && entry.review!.trim().isNotEmpty)) ...[
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: _buildReviewBox(entry.review!, isSuggestion),
+              child: _buildReviewBox(
+                entry.review ?? entry.newsSummary ?? '',
+                isSuggestion,
+                isNews: isNews,
+                headline: entry.newsHeadline,
+                sourceLabel: entry.newsSourceLabel,
+                seasonNumber: entry.newsSeasonNumber,
+              ),
             ),
           ],
 
@@ -608,7 +703,31 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Row(
               children: [
-                if (!isSuggestion) ...[
+                if (isNews)
+                  InkWell(
+                    onTap: onMediaTap,
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.open_in_new_rounded, size: 16, color: AppColors.textPrimary),
+                          SizedBox(width: 5),
+                          Text(
+                            'View Details',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (!isEditorial) ...[
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -756,7 +875,14 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
     );
   }
 
-  Widget _buildReviewBox(String rawReview, bool isSuggestion) {
+  Widget _buildReviewBox(
+    String rawReview,
+    bool isSuggestion, {
+    bool isNews = false,
+    String? headline,
+    String? sourceLabel,
+    int? seasonNumber,
+  }) {
     final review = rawReview.trim();
     const int reviewCharLimit = 160;
     final bool isLongReview = review.length > reviewCharLimit || review.split('\n').length > 2;
@@ -782,41 +908,87 @@ class _WHFeedCardState extends ConsumerState<WHFeedCard> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.psychology_outlined, color: AppColors.primary, size: 20),
+                Icon(
+                  isNews ? Icons.newspaper_rounded : Icons.psychology_outlined,
+                  color: AppColors.primaryDark,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        isSuggestion ? 'Why you might like this' : 'Review & Insight',
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              isNews
+                                  ? (sourceLabel ?? 'Latest Update')
+                                  : (isSuggestion ? 'Why you might like this' : 'Review & Insight'),
+                              style: const TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDark,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isNews && seasonNumber != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'S$seasonNumber',
+                                style: const TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.black,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(height: 3),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeInOutCubic,
-                        alignment: Alignment.topLeft,
-                        child: Text(
-                          '“$review”',
-                          maxLines: _isReviewExpanded ? null : 3,
-                          overflow: _isReviewExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                      if (isNews && headline != null && headline.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          headline.trim(),
                           style: const TextStyle(
-                            fontFamily: 'Georgia',
-                            fontFamilyFallback: ['serif'],
+                            fontFamily: 'Inter',
                             fontSize: 14,
-                            fontStyle: FontStyle.italic,
+                            fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
-                            height: 1.5,
-                            letterSpacing: 0.15,
+                            height: 1.3,
                           ),
                         ),
-                      ),
+                      ],
+                      if (review.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeInOutCubic,
+                          alignment: Alignment.topLeft,
+                          child: Text(
+                            isNews ? review : '“$review”',
+                            maxLines: _isReviewExpanded ? null : 3,
+                            overflow: _isReviewExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: isNews ? 'Inter' : 'Georgia',
+                              fontFamilyFallback: isNews ? null : const ['serif'],
+                              fontSize: isNews ? 13 : 14,
+                              fontStyle: isNews ? FontStyle.normal : FontStyle.italic,
+                              color: AppColors.textPrimary,
+                              height: isNews ? 1.45 : 1.5,
+                              letterSpacing: 0.15,
+                            ),
+                          ),
+                        ),
+                      ],
                       if (isLongReview) ...[
                         const SizedBox(height: 6),
                         GestureDetector(

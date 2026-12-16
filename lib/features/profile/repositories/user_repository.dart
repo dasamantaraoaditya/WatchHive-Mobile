@@ -254,7 +254,12 @@ class UserRepository {
       }
     } catch (e) {
       if (e is Exception) rethrow;
-      throw Exception('Failed to compare watch histories: $e');
+      throw Exception(
+        AppErrorHandler.toUserFriendlyMessage(
+          e,
+          defaultMessage: 'Failed to compare watch histories. Please try again.',
+        ),
+      );
     }
 
     return <String, dynamic>{};
@@ -647,6 +652,26 @@ class UserRepository {
     } catch (e) {
       debugPrint('[UserRepository] Failed to submit report: $e');
       rethrow;
+    }
+  }
+
+  /// Persist dismissal of a one-time announcement banner across devices
+  Future<Map<String, dynamic>?> dismissAnnouncement(String key) async {
+    try {
+      final response = await _api.post(
+        ApiEndpoints.dismissAnnouncement,
+        data: {'key': key},
+      );
+      if (response.data is Map<String, dynamic>) {
+        final prefs = response.data['preferences'];
+        if (prefs is Map) {
+          return Map<String, dynamic>.from(prefs);
+        }
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[UserRepository] Failed to dismiss announcement $key: $e');
+      return null;
     }
   }
 }

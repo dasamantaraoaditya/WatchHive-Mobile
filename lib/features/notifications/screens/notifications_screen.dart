@@ -158,6 +158,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       return;
     }
 
+    // 3b. Year-End Review announcement -> Navigate directly to Year-End Review
+    if (n.type == 'YEAR_REVIEW') {
+      final yr = int.tryParse(content['year']?.toString() ?? '') ?? DateTime.now().year;
+      context.push('/year-review?year=$yr');
+      return;
+    }
+
     // 4. Mention events -> Navigate to entry or actor's profile
     if (n.type == 'MENTION') {
       if (entryId != null && entryId.isNotEmpty) {
@@ -199,6 +206,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         'SUGGESTION' => Icons.recommend_rounded,
         'FRIEND_STARTED_WATCHING' => Icons.visibility_rounded,
         'FRIEND_LOGGED_WATCH' => Icons.movie_rounded,
+        'YEAR_REVIEW' => Icons.auto_awesome_rounded,
         _ => Icons.notifications_rounded,
       };
 
@@ -212,6 +220,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         'SUGGESTION' => Colors.amber,
         'FRIEND_STARTED_WATCHING' => Colors.cyan,
         'FRIEND_LOGGED_WATCH' => AppColors.primary,
+        'YEAR_REVIEW' => AppColors.primary,
         _ => AppColors.textSecondary,
       };
 
@@ -261,6 +270,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           ? '$actorName started watching "$title"'
           : '$actorName started watching a title',
       'FRIEND_LOGGED_WATCH' => _formatFriendLoggedWatch(actorName, title, content),
+      'YEAR_REVIEW' =>
+        '${content['title'] ?? 'Your ${content['year'] ?? DateTime.now().year} Year-End Review is Ready!'} Tap to view, or open Profile → Show Your Year-End Review & tap Share on Slide 5.',
       _ => 'New notification',
     };
   }

@@ -87,7 +87,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
   EntriesNotifier(this._repo, {required this.isWatching})
       : super(EntriesState(
           isWatching: isWatching,
-          sortBy: isWatching ? 'createdAt' : 'watchedAt',
+          sortBy: 'loggedAt',
           order: 'desc',
           isLoading: true,
         )) {
@@ -389,15 +389,17 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   String _search = '';
 
   static const _watchingSortOptions = [
-    WHSortOption(value: 'createdAt-desc', label: 'Recently Added'),
-    WHSortOption(value: 'createdAt-asc', label: 'Oldest Added'),
+    WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
+    WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
     WHSortOption(value: 'title-asc', label: 'Title: A-Z'),
     WHSortOption(value: 'title-desc', label: 'Title: Z-A'),
   ];
 
   static const _historySortOptions = [
-    WHSortOption(value: 'watchedAt-desc', label: 'Recently Watched'),
-    WHSortOption(value: 'watchedAt-asc', label: 'Oldest Watched'),
+    WHSortOption(value: 'loggedAt-desc', label: 'Recently Logged'),
+    WHSortOption(value: 'loggedAt-asc', label: 'Oldest Logged'),
+    WHSortOption(value: 'completedAt-desc', label: 'Newly Watched'),
+    WHSortOption(value: 'completedAt-asc', label: 'Oldest Watched'),
     WHSortOption(value: 'rating-desc', label: 'Highest Rated'),
     WHSortOption(value: 'rating-asc', label: 'Lowest Rated'),
     WHSortOption(value: 'title-asc', label: 'Movie: A-Z'),
@@ -583,8 +585,9 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
                                             ? WHEntryCardMode.watching
                                             : WHEntryCardMode.history,
                                         rating: entry.rating,
-                                        watchedAt: entry.hasExactWatchDate ? entry.watchedAt : null,
+                                        watchedAt: entry.hasExactWatchDate ? (entry.completedAt ?? entry.watchedAt) : entry.completedAt,
                                         startedAt: entry.startedAt ?? entry.createdAt,
+                                        loggedAt: entry.effectiveLoggedAt,
                                         watchLocation: entry.watchLocation,
                                         tags: entry.tags,
                                         isPendingSync: entry.isPendingSync,
