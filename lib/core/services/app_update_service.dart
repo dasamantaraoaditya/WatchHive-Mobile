@@ -135,7 +135,7 @@ class AppUpdateService {
 
       final fallbackUrl = storeUrl.isNotEmpty
           ? storeUrl
-          : 'https://apps.apple.com/app/watchershive/id6740000000';
+          : 'https://apps.apple.com/app/watchershive/id6824903815';
       final uri = Uri.parse(fallbackUrl);
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
