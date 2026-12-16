@@ -9,6 +9,9 @@ import '../../../core/config/web_urls.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../shared/widgets/shared_widgets.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../feed/widgets/year_review_announcement_banner.dart';
+import '../../profile/repositories/user_repository.dart';
 import '../models/year_review.dart';
 import '../providers/year_review_provider.dart';
 import '../widgets/year_review_share_card.dart';
@@ -54,6 +57,29 @@ class _YearReviewScreenState extends ConsumerState<YearReviewScreen> {
     super.initState();
     _selectedYear = widget.initialYear ?? DateTime.now().year;
     _pageController = PageController();
+    if (widget.identifier == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _markBannerSeenIfOwner());
+    }
+  }
+
+  void _markBannerSeenIfOwner() {
+    if (!mounted) return;
+    final user = ref.read(authStateProvider).value?.user;
+    if (user == null || user.id.isEmpty) return;
+    final key = YearReviewAnnouncementBanner.campaignKeyForYear(_selectedYear);
+    YearReviewAnnouncementBanner.setDismissedLocally(user.id, _selectedYear);
+    if (!user.isAnnouncementDismissed(key)) {
+      final updatedPrefs = Map<String, dynamic>.from(user.preferences ?? {});
+      final existingDismissed = updatedPrefs['dismissedAnnouncements'] is Map
+          ? Map<String, dynamic>.from(updatedPrefs['dismissedAnnouncements'] as Map)
+          : <String, dynamic>{};
+      existingDismissed[key] = true;
+      updatedPrefs['dismissedAnnouncements'] = existingDismissed;
+      ref.read(authStateProvider.notifier).updateUser(
+            user.copyWith(preferences: updatedPrefs),
+          );
+      ref.read(userRepositoryProvider).dismissAnnouncement(key);
+    }
   }
 
   @override

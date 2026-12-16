@@ -92,6 +92,7 @@ class ApiEndpoints {
   // Users
   static const String me = '/users/me';
   static const String userPreferences = '/users/me/preferences';
+  static const String dismissAnnouncement = '/users/me/announcements/dismiss';
   static const String deleteAccount = '/users/me';
   static String user(String id) => '/users/$id';
   static const String searchUsers = '/users/search';
