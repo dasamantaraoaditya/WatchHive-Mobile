@@ -210,6 +210,11 @@ sequenceDiagram
 - **Continue Watching Carousel & Provider (`continueWatchingProvider`)**: Surfaces in-progress series directly in the feed with the next up episode, advancing reactively upon marking an episode watched.
 - **Friends Progress Bar**: Queries `/shows/:tmdbId/friends-progress` to display which friends are watching the show and their current season/episode position.
 
+### H. Year-End Review, Feed News, Shared Stacks & Card Parity
+- **Year-End Review (`lib/features/year_review/`)**: 5-slide interactive recap launched from Profile or the one-time Feed announcement banner, with Story/Post share-card generation.
+- **Personalized Feed News & Shareable Ranking Stacks**: Inline dismissible cinema news cards (`NEW_SEASON`, `NEW_EPISODE`, `SEQUEL_NEWS`, `IN_THEATERS`, `COMING_SOON`) and Leaderboard/Collage stack exports.
+- **Standard Card Dates & Dropdown Clear Controls**: Displays `Started` + `Logged`, `Completed` + `Logged`, and `Added` dates with standard icons, plus a clear control on the Suggested-By picker.
+
 ---
 
 ## ⚖️ 5.1 Legal, Privacy & Compliance Subsystem
@@ -233,6 +238,7 @@ sequenceDiagram
   - Automatically caches TMDb endpoint responses in-memory for 10m to 7 days.
   - Single-flight request deduplication awaits in-flight identical calls.
   - Stale cache fallback ensures offline resilience.
+- **Global Error Masking**: `DioException` error formatting converts raw network/HTTP/timeout exceptions into user-friendly WatchersHive messages across all mobile screens.
 - **SSL / TLS**: All communication is enforced over HTTPS with strict TLS 1.3 protocol validation.
 
 ---
