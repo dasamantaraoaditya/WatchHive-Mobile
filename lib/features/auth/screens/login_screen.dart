@@ -255,165 +255,155 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          SafeArea(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: AutofillGroup(
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 48),
-                      const WHLogoHeader(
-                        title: 'Welcome back',
-                        subtitle: 'Sign in to continue tracking',
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Social Sign-In (Google & Apple on TOP)
-                      WHGoogleSignInButton(
-                        onPressed: _googleSignIn,
-                        isLoading: _isLoading,
-                      ),
-
-                      // Apple Sign-In (Apple App Store Guideline 4.8)
-                      if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) ...[
-                        const SizedBox(height: 12),
-                        SignInWithAppleButton(
-                          onPressed: _appleSignIn,
-                          style: SignInWithAppleButtonStyle.black,
-                          borderRadius: BorderRadius.circular(16),
-                          height: 48,
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-
-                      // Divider: or continue with email
-                      Row(children: [
-                        const Expanded(child: Divider(color: AppColors.border)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(
-                            'or continue with email code',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: AppColors.textMuted,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ),
-                        const Expanded(child: Divider(color: AppColors.border)),
-                      ]),
-                      const SizedBox(height: 24),
-
-                      // Email Address
-                      WHTextField(
-                        controller: _emailController,
-                        label: 'Email Address',
-                        hint: 'you@example.com',
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.email],
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textCapitalization: TextCapitalization.none,
-                        onSubmitted: (_) => _sendEmailCode(),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) return 'Please enter your email address';
-                          if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) {
-                            return 'Please enter a valid email address';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-
-                      Text(
-                        'No password needed. We will send a 6-digit verification code to sign in or create your account.',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 12,
-                          color: AppColors.textMuted.withValues(alpha: 0.9),
-                          height: 1.4,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Send Code Button
-                      WHButton(
-                        label: 'Send Login Code',
-                        isLoading: _isLoading,
-                        onPressed: _sendEmailCode,
-                      ),
-                      const SizedBox(height: 24),
-
-                // Terms & Privacy acceptance (Apple Guideline 1.2 & 5.1.1)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text.rich(
-                    TextSpan(
-                      text: 'By continuing, you acknowledge our ',
-                      style: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                      ),
-                      children: [
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
-                          child: GestureDetector(
-                            onTap: () => context.push('/privacy-policy'),
-                            child: const Text(
-                              'Terms & Privacy Policy',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
+          AutofillGroup(
+            child: Form(
+              key: _formKey,
+              child: WHBottomActionLayout(
+                header: const WHLogoHeader(
+                  title: 'Welcome back',
+                  subtitle: 'Sign in to continue tracking',
                 ),
-                const SizedBox(height: 16),
+                actionChild: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Email Address (lowest stretch, instant focus)
+                    WHTextField(
+                      controller: _emailController,
+                      label: 'Email Address',
+                      hint: 'you@example.com',
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.email],
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textCapitalization: TextCapitalization.none,
+                      onSubmitted: (_) => _sendEmailCode(),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) return 'Please enter your email address';
+                        if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v.trim())) {
+                          return 'Please enter a valid email address';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 10),
 
-                // Support & Help link
-                Center(
-                  child: TextButton.icon(
-                    onPressed: () => context.push('/support'),
-                    icon: const Icon(Icons.help_outline_rounded, size: 15, color: AppColors.textMuted),
-                    label: const Text(
-                      'Need help? Contact Support',
+                    Text(
+                      'No password needed. We will send a 6-digit verification code to sign in or create your account.',
                       style: TextStyle(
                         fontFamily: 'Inter',
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textMuted,
+                        color: AppColors.textMuted.withValues(alpha: 0.9),
+                        height: 1.4,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Primary CTA inside lower thumb zone
+                    WHButton(
+                      label: 'Send Login Code',
+                      isLoading: _isLoading,
+                      onPressed: _sendEmailCode,
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Divider
+                    Row(children: [
+                      const Expanded(child: Divider(color: AppColors.border)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'or continue with',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.textMuted,
+                                fontWeight: FontWeight.w500,
+                              ),
+                        ),
+                      ),
+                      const Expanded(child: Divider(color: AppColors.border)),
+                    ]),
+                    const SizedBox(height: 16),
+
+                    // Social Sign-In inside bottom thumb dock
+                    WHGoogleSignInButton(
+                      onPressed: _googleSignIn,
+                      isLoading: _isLoading,
+                    ),
+
+                    if (!kIsWeb && (Platform.isIOS || Platform.isMacOS)) ...[
+                      const SizedBox(height: 10),
+                      SignInWithAppleButton(
+                        onPressed: _appleSignIn,
+                        style: SignInWithAppleButtonStyle.black,
+                        borderRadius: BorderRadius.circular(16),
+                        height: 48,
+                      ),
+                    ],
+                  ],
+                ),
+                footer: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text.rich(
+                        TextSpan(
+                          text: 'By continuing, you acknowledge our ',
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
+                          children: [
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: GestureDetector(
+                                onTap: () => context.push('/privacy-policy'),
+                                child: const Text(
+                                  'Terms & Privacy Policy',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primaryDark,
+                                    decoration: TextDecoration.underline,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    TextButton.icon(
+                      onPressed: () => context.push('/support'),
+                      icon: const Icon(Icons.help_outline_rounded, size: 15, color: AppColors.textMuted),
+                      label: const Text(
+                        'Need help? Contact Support',
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 32),
-              ],
+              ),
             ),
           ),
-        ),
+          if (_isLoading)
+            WHAppLogoLoader.overlay(
+              message: 'Signing you into WatchersHive...',
+              submessage: 'Authenticating your account',
+            ),
+        ],
       ),
-    ),
-    if (_isLoading)
-        WHAppLogoLoader.overlay(
-          message: 'Signing you into WatchersHive...',
-          submessage: 'Authenticating your account',
-        ),
-    ],
-  ),
-);
+    );
   }
 }
