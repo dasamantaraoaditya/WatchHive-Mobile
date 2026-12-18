@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,6 +100,9 @@ class AuthManager {
     return token != null && token.isNotEmpty;
   }
 
+  final _sessionExpiredController = StreamController<void>.broadcast();
+  Stream<void> get onSessionExpired => _sessionExpiredController.stream;
+
   Future<void> logout() async {
     _cachedAccessToken = null;
     _cachedRefreshToken = null;
@@ -108,6 +112,9 @@ class AuthManager {
       _storage.delete(key: _refreshTokenKey),
       _storage.delete(key: _cachedUserKey),
     ]);
+    if (!_sessionExpiredController.isClosed) {
+      _sessionExpiredController.add(null);
+    }
   }
 
   Future<TokenRefreshResult>? _ongoingRefresh;

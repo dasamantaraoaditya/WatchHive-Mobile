@@ -48,6 +48,13 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     final authManager = ref.read(authManagerProvider);
     final hasSession = await authManager.hasValidSession();
 
+    // Keep AuthState aligned if background interceptor invalidates an unrecoverable session
+    final sessionExpiredSub = authManager.onSessionExpired.listen((_) {
+      if (state.value?.isAuthenticated == true) {
+        state = const AsyncData(AuthState(isAuthenticated: false));
+      }
+    });
+
     // Listen to token refresh events throughout the notifier lifecycle
     final tokenSubscription =
         PushNotificationService.instance.onTokenRefresh.listen((token) async {
@@ -62,6 +69,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       }
     });
     ref.onDispose(() {
+      sessionExpiredSub.cancel();
       tokenSubscription.cancel();
     });
 

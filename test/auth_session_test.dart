@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -239,5 +241,118 @@ void main() {
       expect(authState.user?.id, equals('u-cached'));
       expect(authState.user?.username, equals('fastbuff'));
     });
+
+    test('transitions AuthState to unauthenticated when AuthManager emits session expired', () async {
+      final cachedUser = User(
+        id: 'u-session',
+        username: 'sessionuser',
+        email: 'session@watchhive.com',
+        createdAt: DateTime(2025, 1, 1),
+      );
+      FlutterSecureStorage.setMockInitialValues({
+        'wh_access_token': 'valid_access',
+        'wh_refresh_token': 'valid_refresh',
+      });
+      final authManager = AuthManager();
+      await authManager.saveUser(cachedUser);
+
+      final container = ProviderContainer(
+        overrides: [
+          authManagerProvider.overrideWithValue(authManager),
+          authRepositoryProvider.overrideWithValue(MockAuthRepoSuccess(authManager)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final initial = await container.read(authStateProvider.future);
+      expect(initial.isAuthenticated, isTrue);
+
+      await authManager.logout();
+      await Future<void>.delayed(Duration.zero);
+
+      final afterLogout = container.read(authStateProvider).value;
+      expect(afterLogout?.isAuthenticated, isFalse);
+    });
   });
+
+  group('ApiClient 401 Single-Retry Guard Tests', () {
+    test('retries at most once when refreshed token still gets 401 (no infinite loop)', () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'wh_access_token': 'expired_token',
+        'wh_refresh_token': 'valid_refresh',
+      });
+      final authManager = _MockRefreshAuthManager();
+      final client = ApiClient(authManager);
+      final adapter = _Always401Adapter();
+      client.dioForTesting.httpClientAdapter = adapter;
+
+      await expectLater(
+        () => client.get('/feed'),
+        throwsA(isA<DioException>()),
+      );
+
+      // 1 initial attempt + 1 post-refresh retry = 2 total HTTP requests (never recursive)
+      expect(authManager.refreshCount, equals(1));
+      expect(adapter.requestCount, equals(2));
+    });
+
+    test('concurrent 401s coalesce onto one refresh and stop after single retry each', () async {
+      FlutterSecureStorage.setMockInitialValues({
+        'wh_access_token': 'expired_token',
+        'wh_refresh_token': 'valid_refresh',
+      });
+      final authManager = _MockRefreshAuthManager();
+      final client = ApiClient(authManager);
+      final adapter = _Always401Adapter();
+      client.dioForTesting.httpClientAdapter = adapter;
+
+      await Future.wait([
+        client.get('/feed').catchError((_) => Response(requestOptions: RequestOptions(path: '/feed'))),
+        client.get('/users/me').catchError((_) => Response(requestOptions: RequestOptions(path: '/users/me'))),
+        client.get('/lists/watchlist').catchError((_) => Response(requestOptions: RequestOptions(path: '/lists/watchlist'))),
+      ]);
+
+      expect(authManager.refreshCount, equals(1));
+      // 3 initial calls + 3 single retries = 6 requests total
+      expect(adapter.requestCount, equals(6));
+    });
+  });
+}
+
+class _MockRefreshAuthManager extends AuthManager {
+  int refreshCount = 0;
+
+  @override
+  Future<TokenRefreshResult> refreshTokens() async {
+    refreshCount++;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await saveTokens(
+      accessToken: 'refreshed_token_$refreshCount',
+      refreshToken: 'new_refresh_$refreshCount',
+    );
+    return TokenRefreshResult.success;
+  }
+}
+
+class _Always401Adapter implements HttpClientAdapter {
+  int requestCount = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requestCount++;
+    return ResponseBody.fromString(
+      '{"error":"Invalid or expired token"}',
+      401,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

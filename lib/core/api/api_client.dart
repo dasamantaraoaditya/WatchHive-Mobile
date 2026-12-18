@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_manager.dart';
 import '../utils/error_handler.dart';
@@ -14,18 +15,22 @@ class ApiClient {
   late final Dio _dio;
   final AuthManager _authManager;
 
-  ApiClient(this._authManager) {
-    _dio = Dio(
-      BaseOptions(
-        baseUrl: ApiEndpoints.baseUrl,
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 30),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ),
-    );
+  @visibleForTesting
+  Dio get dioForTesting => _dio;
+
+  ApiClient(this._authManager, {Dio? dio}) {
+    _dio = dio ??
+        Dio(
+          BaseOptions(
+            baseUrl: ApiEndpoints.baseUrl,
+            connectTimeout: const Duration(seconds: 30),
+            receiveTimeout: const Duration(seconds: 30),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+          ),
+        );
 
     _dio.interceptors.addAll([
       _AuthInterceptor(_authManager, _dio),
@@ -77,6 +82,7 @@ class ApiClient {
 }
 
 class _AuthInterceptor extends Interceptor {
+  static const _retriedExtraKey = '_authRetried';
   final AuthManager _authManager;
   final Dio _dio;
   Completer<TokenRefreshResult>? _refreshCompleter;
@@ -89,80 +95,92 @@ class _AuthInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     final token = await _authManager.getAccessToken();
-    if (token != null) {
+    if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
+    } else {
+      options.headers.remove('Authorization');
     }
     handler.next(options);
   }
 
+  Future<void> _handleRefreshOutcome(
+    TokenRefreshResult result,
+    DioException err,
+    ErrorInterceptorHandler handler, {
+    required bool isLeader,
+  }) async {
+    if (result == TokenRefreshResult.success) {
+      final newToken = await _authManager.getAccessToken();
+      if (newToken == null || newToken.isEmpty) {
+        return handler.next(err);
+      }
+      err.requestOptions.extra[_retriedExtraKey] = true;
+      err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
+      try {
+        final response = await _dio.fetch(err.requestOptions);
+        return handler.resolve(response);
+      } on DioException catch (retryErr) {
+        return handler.next(retryErr);
+      } catch (_) {
+        return handler.next(err);
+      }
+    }
+
+    if (result == TokenRefreshResult.invalidToken) {
+      if (isLeader) {
+        await _authManager.logout();
+      }
+      return handler.next(err);
+    }
+
+    return handler.next(DioException(
+      requestOptions: err.requestOptions,
+      type: DioExceptionType.connectionError,
+      error: 'Network connectivity lost during authentication refresh.',
+    ));
+  }
+
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
-    // If not a 401 or if it's the refresh endpoint itself, pass through
+    // Only refresh once per request and never recursively on /auth/refresh or already-retried requests.
     if (err.response?.statusCode != 401 ||
+        err.requestOptions.extra[_retriedExtraKey] == true ||
         err.requestOptions.path.contains('/auth/refresh')) {
       return handler.next(err);
     }
 
-    // If another request is currently refreshing tokens, await its completion
-    if (_refreshCompleter != null) {
+    // Wait for any in-flight token refresh before retrying once.
+    final activeCompleter = _refreshCompleter;
+    if (activeCompleter != null) {
       try {
-        final result = await _refreshCompleter!.future;
-        if (result == TokenRefreshResult.success) {
-          final newToken = await _authManager.getAccessToken();
-          err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
-          final response = await _dio.fetch(err.requestOptions);
-          return handler.resolve(response);
-        } else if (result == TokenRefreshResult.networkError) {
-          // Pass connection error so caller knows network failed, not that auth is permanently revoked
-          return handler.next(DioException(
-            requestOptions: err.requestOptions,
-            type: DioExceptionType.connectionError,
-            error: 'Network connectivity lost during authentication refresh.',
-          ));
-        }
-      } on DioException catch (retryErr) {
-        return handler.next(retryErr);
-      } catch (_) {}
-      return handler.next(err);
+        final result = await activeCompleter.future;
+        return _handleRefreshOutcome(result, err, handler, isLeader: false);
+      } catch (_) {
+        return handler.next(err);
+      }
     }
 
     final completer = Completer<TokenRefreshResult>();
     _refreshCompleter = completer;
 
+    late final TokenRefreshResult result;
     try {
-      final result = await _authManager.refreshTokens();
-      completer.complete(result);
-
-      if (result == TokenRefreshResult.success) {
-        final newToken = await _authManager.getAccessToken();
-        err.requestOptions.headers['Authorization'] = 'Bearer $newToken';
-        final response = await _dio.fetch(err.requestOptions);
-        return handler.resolve(response);
-      } else if (result == TokenRefreshResult.invalidToken) {
-        // Token was rejected with 401/403: genuinely invalid/revoked session
-        await _authManager.logout();
-        return handler.next(err);
-      } else {
-        // TokenRefreshResult.networkError:
-        // DO NOT log out! The stored refresh token remains valid for offline/reconnect.
-        return handler.next(DioException(
-          requestOptions: err.requestOptions,
-          type: DioExceptionType.connectionError,
-          error: 'Network connectivity lost during authentication refresh.',
-        ));
+      result = await _authManager.refreshTokens();
+      if (!completer.isCompleted) {
+        completer.complete(result);
       }
-    } on DioException catch (retryErr) {
-      return handler.next(retryErr);
-    } catch (e) {
-      completer.complete(TokenRefreshResult.networkError);
-      return handler.next(DioException(
-        requestOptions: err.requestOptions,
-        type: DioExceptionType.connectionError,
-        error: 'Network error: $e',
-      ));
+    } catch (_) {
+      result = TokenRefreshResult.networkError;
+      if (!completer.isCompleted) {
+        completer.complete(result);
+      }
     } finally {
-      _refreshCompleter = null;
+      if (identical(_refreshCompleter, completer)) {
+        _refreshCompleter = null;
+      }
     }
+
+    return _handleRefreshOutcome(result, err, handler, isLeader: true);
   }
 }
 
