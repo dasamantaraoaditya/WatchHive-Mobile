@@ -1454,11 +1454,14 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Row(
+                                          Wrap(
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            spacing: 6,
+                                            runSpacing: 4,
                                             children: [
                                               Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6), border: Border.all(color: AppColors.primary.withValues(alpha: 0.3))), child: Text(_type == 'TV_SHOW' || _type == 'tv' ? '📺 TV SERIES' : '🎬 MOVIE', style: const TextStyle(fontFamily: 'Inter', fontSize: 9, fontWeight: FontWeight.w900, color: AppColors.textPrimary, letterSpacing: 0.5))),
-                                              if (releaseYear.isNotEmpty) ...[const SizedBox(width: 6), Text(releaseYear, style: const TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted))],
-                                              if (runtime.isNotEmpty) ...[const SizedBox(width: 6), const Text('•', style: TextStyle(color: AppColors.textMuted, fontSize: 12)), const SizedBox(width: 6), Text(runtime, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w500))],
+                                              if (releaseYear.isNotEmpty) Text(releaseYear, style: const TextStyle(fontFamily: 'Inter', fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+                                              if (runtime.isNotEmpty) ...[const Text('•', style: TextStyle(color: AppColors.textMuted, fontSize: 12)), Text(runtime, style: const TextStyle(fontFamily: 'Inter', fontSize: 11, color: AppColors.textMuted, fontWeight: FontWeight.w500))],
                                             ],
                                           ),
                                           const SizedBox(height: 6),
@@ -1673,7 +1676,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                           _loadMediaDetails(media.id, _type);
                                           _checkPreviousWatch(media.id, seasons: _selectedSeasons.isNotEmpty ? (_selectedSeasons.toList()..sort()) : null);
                                           _checkSuggestionsForTmdbId(media.id);
-                                          _scrollToKey(_scoreKey, alignment: 0.08);
+                                          _scrollToKey(_mediaKey, alignment: 0.02);
                                         },
                                       )).toList(),
                                     ),
@@ -1696,7 +1699,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                       _searchResults.clear();
                                     });
                                     _searchFocusNode.unfocus();
-                                    _scrollToKey(_scoreKey, alignment: 0.08);
+                                    _scrollToKey(_mediaKey, alignment: 0.02);
                                   },
                                   borderRadius: BorderRadius.circular(16),
                                   child: Container(
