@@ -9,6 +9,7 @@ import '../repositories/auth_repository.dart';
 import '../../../shared/widgets/wh_text_field.dart';
 import '../../../shared/widgets/wh_button.dart';
 import '../../../shared/widgets/wh_logo_header.dart';
+import '../../../shared/widgets/wh_bottom_action_layout.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   final String? initialEmail;
@@ -183,259 +184,250 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!_sent) ...[
-                const WHLogoHeader(
-                  title: 'Reset password',
-                  subtitle: "Enter your email and we'll send you a password reset link",
-                ),
-                const SizedBox(height: 32),
-
-                if (_errorMessage != null) ...[
+      body: !_sent
+          ? WHBottomActionLayout(
+              topSpacing: 8,
+              header: const WHLogoHeader(
+                title: 'Reset password',
+                subtitle: "Enter your email and we'll send you a password reset link",
+              ),
+              actionChild: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_errorMessage != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _errorMessage!,
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.error,
+                                    height: 1.35,
+                                  ),
+                                ),
+                                if (_errorMessage!.contains('requests') || _errorMessage!.contains('slow down')) ...[
+                                  const SizedBox(height: 6),
+                                  GestureDetector(
+                                    onTap: () => _navigateToResetPassword(),
+                                    child: const Text(
+                                      'Already have a code? Enter it directly →',
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primaryDark,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  WHTextField(
+                    controller: _emailController,
+                    label: 'Email Address',
+                    hint: 'you@example.com',
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  const SizedBox(height: 18),
+                  WHButton(
+                    label: 'Send Reset Link',
+                    isLoading: _isLoading,
+                    onPressed: _sendReset,
+                  ),
+                  const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: AppColors.error.withValues(alpha: 0.1),
+                      color: AppColors.surfaceElevated,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
                     ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Column(
                       children: [
-                        const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _errorMessage!,
-                                style: const TextStyle(
-                                  fontFamily: 'Inter',
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.error,
-                                  height: 1.35,
-                                ),
-                              ),
-                              if (_errorMessage!.contains('requests') || _errorMessage!.contains('slow down')) ...[
-                                const SizedBox(height: 6),
-                                GestureDetector(
-                                  onTap: () => _navigateToResetPassword(),
-                                  child: const Text(
-                                    'Already have a code? Enter it directly →',
-                                    style: TextStyle(
-                                      fontFamily: 'Inter',
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.primaryDark,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                        const Text(
+                          'Already received a reset code or email link?',
+                          style: TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF2D2926),
+                            side: const BorderSide(color: AppColors.primary, width: 1.5),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                          onPressed: () => _navigateToResetPassword(),
+                          icon: const Icon(Icons.key_rounded, size: 16, color: AppColors.primaryDark),
+                          label: const Text(
+                            'Enter Reset Code / Token',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
                 ],
-
-                WHTextField(
-                  controller: _emailController,
-                  label: 'Email Address',
-                  hint: 'you@example.com',
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 24),
-
-                WHButton(
-                  label: 'Send Reset Link',
-                  isLoading: _isLoading,
-                  onPressed: _sendReset,
-                ),
-                const SizedBox(height: 20),
-
-                // Direct jump to token entry for users who already received email
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'Already received a reset code or email link?',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF2D2926),
-                          side: const BorderSide(color: AppColors.primary, width: 1.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        ),
-                        onPressed: () => _navigateToResetPassword(),
-                        icon: const Icon(Icons.key_rounded, size: 16, color: AppColors.primaryDark),
-                        label: const Text(
-                          'Enter Reset Code / Token',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                Center(
-                  child: TextButton(
-                    onPressed: () => context.go('/login'),
-                    child: const Text(
-                      'Back to Sign In',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
-                      ),
+              ),
+              footer: Center(
+                child: TextButton(
+                  onPressed: () => context.go('/login'),
+                  child: const Text(
+                    'Back to Sign In',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-              ] else ...[
-                // Success / Confirmation State
-                const SizedBox(height: 20),
-                Center(
-                  child: Container(
-                    width: 72,
-                    height: 72,
+              ),
+            )
+          : WHBottomActionLayout(
+              topSpacing: 16,
+              header: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.success.withValues(alpha: 0.15),
+                        border: Border.all(color: AppColors.success, width: 2),
+                      ),
+                      child: const Icon(Icons.mark_email_read_outlined, color: AppColors.success, size: 38),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Check your inbox!',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'If an account exists for ${_emailController.text.trim()}, a password reset link and 6-digit verification code have been sent to your email address.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 14,
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+              actionChild: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.success.withValues(alpha: 0.15),
-                      border: Border.all(color: AppColors.success, width: 2),
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
                     ),
-                    child: const Icon(Icons.mark_email_read_outlined, color: AppColors.success, size: 38),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Check your inbox!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'If an account exists for ${_emailController.text.trim()}, a password reset link and 6-digit verification code have been sent to your email address.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 14,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Helpful notice card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceElevated,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(Icons.info_outline_rounded, size: 20, color: AppColors.primaryDark),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Check your inbox and spam folder. You can enter the 6-digit code or tap the reset link directly.',
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 12.5,
-                            color: AppColors.textSecondary,
-                            height: 1.4,
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.info_outline_rounded, size: 20, color: AppColors.primaryDark),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Check your inbox and spam folder. You can enter the 6-digit code or tap the reset link directly.',
+                            style: TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                              height: 1.4,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Primary Next Step: Enter code directly in-app
-                WHButton(
-                  label: 'Enter Verification Code',
-                  onPressed: () => _navigateToResetPassword(),
-                ),
-                const SizedBox(height: 16),
-
-                // Resend Button
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _resendCooldownSeconds > 0 ? AppColors.textMuted : AppColors.textPrimary,
-                    side: BorderSide(
-                      color: _resendCooldownSeconds > 0 ? AppColors.border : AppColors.primary,
+                      ],
                     ),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                  onPressed: _resendCooldownSeconds > 0 ? null : _sendReset,
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: Text(
-                    _resendCooldownSeconds > 0
-                        ? 'Resend link in ${_resendCooldownSeconds}s'
-                        : 'Resend Reset Link',
-                    style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 13.5),
+                  const SizedBox(height: 18),
+                  WHButton(
+                    label: 'Enter Verification Code',
+                    onPressed: () => _navigateToResetPassword(),
                   ),
-                ),
-                const SizedBox(height: 16),
-
-                Center(
-                  child: TextButton(
-                    onPressed: () => context.go('/login'),
-                    child: const Text(
-                      'Back to Sign In',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _resendCooldownSeconds > 0 ? AppColors.textMuted : AppColors.textPrimary,
+                      side: BorderSide(
+                        color: _resendCooldownSeconds > 0 ? AppColors.border : AppColors.primary,
                       ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: _resendCooldownSeconds > 0 ? null : _sendReset,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(
+                      _resendCooldownSeconds > 0
+                          ? 'Resend link in ${_resendCooldownSeconds}s'
+                          : 'Resend Reset Link',
+                      style: const TextStyle(fontFamily: 'Inter', fontWeight: FontWeight.w800, fontSize: 13.5),
+                    ),
+                  ),
+                ],
+              ),
+              footer: Center(
+                child: TextButton(
+                  onPressed: () => context.go('/login'),
+                  child: const Text(
+                    'Back to Sign In',
+                    style: TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-              ],
-            ],
-          ),
-        ),
-      ),
+              ),
+            ),
     );
   }
 }

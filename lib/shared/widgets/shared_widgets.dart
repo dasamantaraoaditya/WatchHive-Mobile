@@ -15,6 +15,7 @@ export 'wh_skeleton.dart';
 export 'wh_bee_loader.dart';
 export 'wh_filter_bar.dart';
 export 'wh_google_button.dart';
+export 'wh_bottom_action_layout.dart';
 export 'ugc_moderation_dialog.dart';
 
 

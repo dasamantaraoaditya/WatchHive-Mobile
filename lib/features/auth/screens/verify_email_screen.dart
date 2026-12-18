@@ -11,6 +11,7 @@ import '../../../shared/widgets/wh_button.dart';
 import '../../../shared/widgets/wh_logo_header.dart';
 import '../../../shared/widgets/wh_text_field.dart';
 import '../../../shared/widgets/wh_bee_loader.dart';
+import '../../../shared/widgets/wh_bottom_action_layout.dart';
 import '../providers/auth_provider.dart';
 
 class VerifyEmailScreen extends ConsumerStatefulWidget {
@@ -247,258 +248,257 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
           },
         ),
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SizedBox(height: 12),
-              const Center(child: WHLogoHeader(title: 'WatchersHive')),
-              const SizedBox(height: 24),
-              Center(
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
-                  ),
-                  child: const Icon(
-                    Icons.mark_email_read_outlined,
-                    color: AppColors.primary,
-                    size: 30,
-                  ),
+      body: WHBottomActionLayout(
+        topSpacing: 8,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Center(child: WHLogoHeader(title: 'WatchersHive')),
+            const SizedBox(height: 20),
+            Center(
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                ),
+                child: const Icon(
+                  Icons.mark_email_read_outlined,
+                  color: AppColors.primaryDark,
+                  size: 30,
                 ),
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Enter 6-Digit Code',
-                style: TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 26,
-                  fontWeight: FontWeight.w900,
-                  color: AppColors.textPrimary,
-                  letterSpacing: -0.5,
-                ),
-                textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'Enter 6-Digit Code',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.5,
               ),
-              const SizedBox(height: 8),
-              Text(
-                email.isNotEmpty
-                    ? "We've sent a 6-digit login code to $email. Enter it below to continue."
-                    : 'Enter the 6-digit code sent to your email address to sign in or create your account.',
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                  height: 1.45,
-                ),
-                textAlign: TextAlign.center,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              email.isNotEmpty
+                  ? "We've sent a 6-digit login code to $email. Enter it below to continue."
+                  : 'Enter the 6-digit code sent to your email address to sign in or create your account.',
+              style: const TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+                height: 1.45,
               ),
-              const SizedBox(height: 28),
-
-              if (widget.initialEmail == null || widget.initialEmail!.isEmpty) ...[
-                WHTextField(
-                  controller: _emailController,
-                  label: 'Email Address',
-                  hint: 'Enter your email address',
-                  keyboardType: TextInputType.emailAddress,
-                  prefixIcon: const Icon(Icons.email_outlined),
-                ),
-                const SizedBox(height: 20),
-              ],
-
-              // 6-digit OTP Input Boxes
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: List.generate(6, (index) {
-                  return SizedBox(
-                    width: 48,
-                    height: 58,
-                    child: KeyboardListener(
-                      focusNode: FocusNode(),
-                      onKeyEvent: (event) {
-                        if (event is KeyDownEvent &&
-                            event.logicalKey == LogicalKeyboardKey.backspace &&
-                            _digitControllers[index].text.isEmpty &&
-                            index > 0) {
-                          _focusNodes[index - 1].requestFocus();
-                        }
-                      },
-                      child: TextFormField(
-                        controller: _digitControllers[index],
-                        focusNode: _focusNodes[index],
-                        keyboardType: TextInputType.number,
-                        textAlign: TextAlign.center,
-                        maxLength: 1,
-                        style: const TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.textPrimary,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                        ],
-                        decoration: InputDecoration(
-                          counterText: '',
-                          contentPadding: EdgeInsets.zero,
-                          filled: true,
-                          fillColor: AppColors.surface,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: AppColors.primary.withValues(alpha: 0.3),
-                              width: 1.5,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: const BorderSide(
-                              color: AppColors.primary,
-                              width: 2,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(
-                              color: AppColors.primary.withValues(alpha: 0.25),
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                        onChanged: (val) => _onDigitChanged(index, val),
-                      ),
-                    ),
-                  );
-                }),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actionChild: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.initialEmail == null || widget.initialEmail!.isEmpty) ...[
+              WHTextField(
+                controller: _emailController,
+                label: 'Email Address',
+                hint: 'Enter your email address',
+                keyboardType: TextInputType.emailAddress,
+                prefixIcon: const Icon(Icons.email_outlined),
               ),
+              const SizedBox(height: 18),
+            ],
 
-              if (_errorMessage != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.red.shade200),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.red.shade700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
-              if (_successMessage != null) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade50,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.green.shade200),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle_outline_rounded, color: Colors.green.shade700, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _successMessage!,
-                          style: TextStyle(
-                            fontFamily: 'Inter',
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.green.shade700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: 28),
-              WHButton(
-                label: 'Verify & Enter Hive',
-                isLoading: _isLoading,
-                onPressed: () {
-                  final code = _getCombinedCode();
-                  if (code.length != 6) {
-                    setState(() => _errorMessage = 'Please enter all 6 digits.');
-                    return;
-                  }
-                  _verifyWithCode(code);
-                },
-              ),
-
-              const SizedBox(height: 20),
-              Center(
-                child: TextButton.icon(
-                  onPressed: (_isResending || _resendCooldownSeconds > 0)
-                      ? null
-                      : _resendCode,
-                  icon: _isResending
-                      ? const WHBeeSpinner(size: 14)
-                      : const Icon(Icons.refresh_rounded, size: 16),
-                  label: Text(
-                    _resendCooldownSeconds > 0
-                        ? 'Resend code in ${_resendCooldownSeconds}s'
-                        : 'Resend Verification Code',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Already verified? ',
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13,
-                      color: AppColors.textSecondary.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () => context.go('/login'),
-                    child: const Text(
-                      'Sign In',
-                      style: TextStyle(
+            // 6-digit OTP Input Boxes inside lower thumb dock
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(6, (index) {
+                return SizedBox(
+                  width: 44,
+                  height: 54,
+                  child: KeyboardListener(
+                    focusNode: FocusNode(),
+                    onKeyEvent: (event) {
+                      if (event is KeyDownEvent &&
+                          event.logicalKey == LogicalKeyboardKey.backspace &&
+                          _digitControllers[index].text.isEmpty &&
+                          index > 0) {
+                        _focusNodes[index - 1].requestFocus();
+                      }
+                    },
+                    child: TextFormField(
+                      controller: _digitControllers[index],
+                      focusNode: _focusNodes[index],
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      maxLength: 1,
+                      style: const TextStyle(
                         fontFamily: 'Inter',
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
                       ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                      ],
+                      decoration: InputDecoration(
+                        counterText: '',
+                        contentPadding: EdgeInsets.zero,
+                        filled: true,
+                        fillColor: AppColors.background,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                            width: 1.5,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 2,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: AppColors.primary.withValues(alpha: 0.25),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                      onChanged: (val) => _onDigitChanged(index, val),
                     ),
                   ),
-                ],
+                );
+              }),
+            ),
+
+            if (_errorMessage != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.red.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.error_outline_rounded, color: Colors.red.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.red.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
+
+            if (_successMessage != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.green.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle_outline_rounded, color: Colors.green.shade700, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _successMessage!,
+                        style: TextStyle(
+                          fontFamily: 'Inter',
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.green.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            const SizedBox(height: 20),
+            WHButton(
+              label: 'Verify & Enter Hive',
+              isLoading: _isLoading,
+              onPressed: () {
+                final code = _getCombinedCode();
+                if (code.length != 6) {
+                  setState(() => _errorMessage = 'Please enter all 6 digits.');
+                  return;
+                }
+                _verifyWithCode(code);
+              },
+            ),
+
+            const SizedBox(height: 12),
+            Center(
+              child: TextButton.icon(
+                onPressed: (_isResending || _resendCooldownSeconds > 0)
+                    ? null
+                    : _resendCode,
+                icon: _isResending
+                    ? const WHBeeSpinner(size: 14)
+                    : const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(
+                  _resendCooldownSeconds > 0
+                      ? 'Resend code in ${_resendCooldownSeconds}s'
+                      : 'Resend Verification Code',
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        footer: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              'Already verified? ',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 13,
+                color: AppColors.textSecondary.withValues(alpha: 0.8),
+              ),
+            ),
+            GestureDetector(
+              onTap: () => context.go('/login'),
+              child: const Text(
+                'Sign In',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primaryDark,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
