@@ -165,7 +165,7 @@ class _AuthInterceptor extends Interceptor {
     if (activeCompleter != null) {
       try {
         final result = await activeCompleter.future;
-        return _handleRefreshOutcome(result, err, handler, isLeader: false);
+        return await _handleRefreshOutcome(result, err, handler, isLeader: false);
       } catch (_) {
         return handler.next(err);
       }
