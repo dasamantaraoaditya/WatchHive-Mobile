@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/router/app_router.dart';
 import '../../core/services/connectivity_service.dart';
 import '../../core/services/offline_sync_manager.dart';
 import 'wh_bee_loader.dart';
 
 /// Wraps the root Navigator to display a smooth, non-intrusive status bar
-/// whenever the user is offline, syncing changes, or when sync completes.
+/// whenever the user is offline, syncing changes, or when sync fails.
 class OfflineBannerWrapper extends ConsumerWidget {
   final Widget child;
 
@@ -40,6 +41,11 @@ class OfflineBannerWrapper extends ConsumerWidget {
       bannerBgColor = const Color(0xFFB91C1C); // Crimson error
     }
 
+    void openOfflineStorage() {
+      final nonce = DateTime.now().millisecondsSinceEpoch;
+      ref.read(appRouterProvider).go('/profile?openOfflineSync=true&t=$nonce');
+    }
+
     return Column(
       children: [
         Container(
@@ -55,6 +61,7 @@ class OfflineBannerWrapper extends ConsumerWidget {
               syncState: syncState,
               onRetrySync: () =>
                   ref.read(offlineSyncManagerProvider.notifier).syncPending(),
+              onReviewOfflineStorage: openOfflineStorage,
             ),
           ),
         ),
@@ -77,6 +84,7 @@ class OfflineStatusBar extends StatelessWidget {
   final bool isError;
   final OfflineSyncState syncState;
   final VoidCallback onRetrySync;
+  final VoidCallback? onReviewOfflineStorage;
 
   const OfflineStatusBar({
     super.key,
@@ -86,13 +94,14 @@ class OfflineStatusBar extends StatelessWidget {
     required this.isError,
     required this.syncState,
     required this.onRetrySync,
+    this.onReviewOfflineStorage,
   });
 
   @override
   Widget build(BuildContext context) {
     Widget leadingIcon;
     String message;
-    Widget? actionButton;
+    Widget? actionWidgets;
 
     if (isOffline) {
       leadingIcon = const Icon(
@@ -102,7 +111,7 @@ class OfflineStatusBar extends StatelessWidget {
       );
       final count = syncState.pendingCount;
       if (count > 0) {
-        message = 'You are offline ($count change${count > 1 ? 's' : ''} queued to sync)';
+        message = 'You are offline ($count change${count > 1 ? 's' : ''} saved locally)';
       } else {
         message = 'You are offline — viewing cached library & feed';
       }
@@ -122,29 +131,57 @@ class OfflineStatusBar extends StatelessWidget {
         color: Colors.white,
         size: 14,
       );
-      message = syncState.message ?? '${syncState.pendingCount} change(s) failed to sync';
-      actionButton = GestureDetector(
-        onTap: onRetrySync,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: const Text(
-            'Retry',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: Colors.white,
+      // Always display a clear, non-technical message and guide users to Offline & Local Storage
+      message = OfflineSyncManager.formatBannerFailureSummary(syncState.pendingCount);
+      actionWidgets = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (onReviewOfflineStorage != null) ...[
+            GestureDetector(
+              onTap: onReviewOfflineStorage,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'Review',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF991B1B),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+          ],
+          GestureDetector(
+            onTap: onRetrySync,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.25),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                'Retry',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       );
     }
 
-    return AnimatedContainer(
+    final barContent = AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Row(
@@ -160,16 +197,26 @@ class OfflineStatusBar extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: Colors.white,
               ),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (actionButton != null) ...[
+          if (actionWidgets != null) ...[
             const SizedBox(width: 8),
-            actionButton,
+            actionWidgets,
           ],
         ],
       ),
     );
+
+    if (isError && onReviewOfflineStorage != null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onReviewOfflineStorage,
+        child: barContent,
+      );
+    }
+
+    return barContent;
   }
 }

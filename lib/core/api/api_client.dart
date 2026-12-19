@@ -3,12 +3,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_manager.dart';
+import '../services/connectivity_service.dart';
 import '../utils/error_handler.dart';
 import 'api_endpoints.dart';
 
 /// Singleton Dio client with JWT auth interceptors and token refresh.
 final apiClientProvider = Provider<ApiClient>((ref) {
-  return ApiClient(ref.read(authManagerProvider));
+  final connectivity = ref.read(connectivityServiceProvider.notifier);
+  return ApiClient(
+    ref.read(authManagerProvider),
+    onReachable: connectivity.reportReachable,
+  );
 });
 
 class ApiClient {
@@ -18,7 +23,11 @@ class ApiClient {
   @visibleForTesting
   Dio get dioForTesting => _dio;
 
-  ApiClient(this._authManager, {Dio? dio}) {
+  ApiClient(
+    this._authManager, {
+    Dio? dio,
+    VoidCallback? onReachable,
+  }) {
     _dio = dio ??
         Dio(
           BaseOptions(
@@ -35,6 +44,8 @@ class ApiClient {
     _dio.interceptors.addAll([
       _AuthInterceptor(_authManager, _dio),
       _TmdBCacheInterceptor(),
+      _TransientGetRetryInterceptor(_dio),
+      if (onReachable != null) _ReachabilityInterceptor(onReachable),
       LogInterceptor(
         request: false,
         responseBody: false,
@@ -358,6 +369,58 @@ class UserFriendlyDioException extends DioException {
 
   @override
   String toString() => userMessage;
+}
+
+class _TransientGetRetryInterceptor extends Interceptor {
+  static const _retriedKey = '_transientGetRetried';
+  final Dio _dio;
+
+  _TransientGetRetryInterceptor(this._dio);
+
+  bool _isRetryable(DioException err) {
+    if (err.requestOptions.method.toUpperCase() != 'GET') return false;
+    if (err.requestOptions.extra[_retriedKey] == true) return false;
+    if (err.requestOptions.path.contains('/auth/')) return false;
+
+    if (err.type == DioExceptionType.connectionError ||
+        err.type == DioExceptionType.connectionTimeout ||
+        err.type == DioExceptionType.receiveTimeout ||
+        err.type == DioExceptionType.sendTimeout) {
+      return true;
+    }
+    final status = err.response?.statusCode;
+    return status == 502 || status == 503 || status == 504;
+  }
+
+  @override
+  void onError(DioException err, ErrorInterceptorHandler handler) async {
+    if (!_isRetryable(err)) {
+      return handler.next(err);
+    }
+
+    err.requestOptions.extra[_retriedKey] = true;
+    await Future.delayed(const Duration(milliseconds: 500));
+    try {
+      final response = await _dio.fetch(err.requestOptions);
+      return handler.resolve(response);
+    } on DioException catch (retryErr) {
+      return handler.next(retryErr);
+    } catch (_) {
+      return handler.next(err);
+    }
+  }
+}
+
+class _ReachabilityInterceptor extends Interceptor {
+  final VoidCallback _onReachable;
+
+  _ReachabilityInterceptor(this._onReachable);
+
+  @override
+  void onResponse(Response response, ResponseInterceptorHandler handler) {
+    _onReachable();
+    handler.next(response);
+  }
 }
 
 class _UserFriendlyErrorInterceptor extends Interceptor {

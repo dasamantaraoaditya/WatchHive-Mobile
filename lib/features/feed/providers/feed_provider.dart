@@ -182,7 +182,9 @@ List<Entry> mixFeedEntries(List<Entry> entries) {
 class FeedNotifier extends StateNotifier<FeedState> {
   final FeedRepository _repo;
   static const _pageSize = 20;
+  static const _arrivedStaleness = Duration(seconds: 60);
   final Set<String> _dismissedIds = {};
+  bool _isInitializing = false;
 
   FeedNotifier(this._repo) : super(const FeedState()) {
     _initFeed();
@@ -203,6 +205,7 @@ class FeedNotifier extends StateNotifier<FeedState> {
   }
 
   Future<void> _initFeed() async {
+    _isInitializing = true;
     try {
       final cached = await _repo.getCachedFeed();
       if (cached.isNotEmpty && state.entries.isEmpty) {
@@ -216,10 +219,14 @@ class FeedNotifier extends StateNotifier<FeedState> {
       }
     } catch (_) {}
 
-    await loadFeed(
-      isRefresh: state.entries.isNotEmpty,
-      isSilent: state.entries.isNotEmpty,
-    );
+    try {
+      await loadFeed(
+        isRefresh: false,
+        isSilent: state.entries.isNotEmpty,
+      );
+    } finally {
+      _isInitializing = false;
+    }
   }
 
   void setNearTop(bool isNearTop) {
@@ -246,13 +253,19 @@ class FeedNotifier extends StateNotifier<FeedState> {
 
   /// Called whenever a user arrives on the feed tab (via tab switch, back navigation, or app resume).
   void onArrivedAtFeed({bool force = false}) {
+    if (_isInitializing && !force) return;
+
     final now = DateTime.now();
     final lastFetch = state.lastFetchedAt;
     final isStale = state.isStale;
 
-    // Refresh automatically if never fetched, marked stale, or fetched > 5 seconds ago
-    if (force || lastFetch == null || isStale || now.difference(lastFetch) > const Duration(seconds: 5)) {
-      loadFeed(isRefresh: true);
+    // Refresh automatically if never fetched, marked stale, or fetched > 60 seconds ago
+    if (force || lastFetch == null || isStale || now.difference(lastFetch) > _arrivedStaleness) {
+      final hasCached = state.entries.isNotEmpty;
+      loadFeed(
+        isRefresh: force || !hasCached,
+        isSilent: hasCached && !force,
+      );
     }
   }
 

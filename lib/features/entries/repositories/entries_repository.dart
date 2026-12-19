@@ -25,6 +25,10 @@ class EntriesRepository {
 
   bool _isNetworkError(dynamic e) {
     if (e is DioException) {
+      final status = e.response?.statusCode;
+      if (status != null && status >= 500) {
+        return true;
+      }
       return e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.sendTimeout ||
@@ -39,6 +43,17 @@ class EntriesRepository {
         str.contains('connection refused') ||
         str.contains('offline');
   }
+
+  Future<List<Entry>> getCachedEntries({
+    bool? isWatching,
+    String? type,
+    String? userId,
+  }) =>
+      _storage.getCachedEntries(
+        isWatching: isWatching,
+        type: type,
+        userId: userId,
+      );
 
   Future<({List<Entry> entries, Pagination pagination})> getEntries({
     String? type,
@@ -107,8 +122,13 @@ class EntriesRepository {
   Future<Entry> createEntry(Map<String, dynamic> data) async {
     try {
       final response = await _api.post(ApiEndpoints.entries, data: data);
-      final body = response.data as Map<String, dynamic>;
-      final entry = Entry.fromJson(body['entry'] as Map<String, dynamic>);
+      final body = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : throw const FormatException('Unexpected response while saving entry.');
+      final entryMap = body['entry'] is Map
+          ? Map<String, dynamic>.from(body['entry'] as Map)
+          : body;
+      final entry = Entry.fromJson(entryMap);
       await _storage.insertOrUpdateCachedEntry(entry);
       return entry;
     } catch (e) {
@@ -154,10 +174,47 @@ class EntriesRepository {
   }
 
   Future<Entry> updateEntry(String id, Map<String, dynamic> data) async {
+    if (id.startsWith('offline_')) {
+      try {
+        final response = await _api.post(ApiEndpoints.entries, data: data);
+        final body = response.data is Map
+            ? Map<String, dynamic>.from(response.data as Map)
+            : throw const FormatException('Unexpected response while saving entry.');
+        final entryMap = body['entry'] is Map
+            ? Map<String, dynamic>.from(body['entry'] as Map)
+            : body;
+        final synced = Entry.fromJson(entryMap);
+        await _storage.removeSyncActionsForEntity(id);
+        await _storage.removeCachedEntry(id);
+        await _storage.insertOrUpdateCachedEntry(synced);
+        return synced;
+      } catch (e) {
+        if (_isNetworkError(e) || (_connectivity?.isOnline == false)) {
+          final updated = _buildOfflineEntryFromData(id, data);
+          final updatedExisting = await _storage.updatePendingCreateForEntity(id, data);
+          if (!updatedExisting) {
+            await _storage.enqueueSyncAction(
+              action: 'CREATE_ENTRY',
+              entityId: id,
+              payload: data,
+            );
+          }
+          await _storage.insertOrUpdateCachedEntry(updated);
+          return updated;
+        }
+        rethrow;
+      }
+    }
+
     try {
       final response = await _api.put(ApiEndpoints.entry(id), data: data);
-      final body = response.data as Map<String, dynamic>;
-      final entry = Entry.fromJson(body['entry'] as Map<String, dynamic>);
+      final body = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : throw const FormatException('Unexpected response while updating entry.');
+      final entryMap = body['entry'] is Map
+          ? Map<String, dynamic>.from(body['entry'] as Map)
+          : body;
+      final entry = Entry.fromJson(entryMap);
       await _storage.insertOrUpdateCachedEntry(entry);
       return entry;
     } catch (e) {
@@ -206,7 +263,46 @@ class EntriesRepository {
     }
   }
 
+  Entry _buildOfflineEntryFromData(String id, Map<String, dynamic> data) {
+    final now = DateTime.now();
+    return Entry(
+      id: id,
+      userId: data['userId']?.toString() ?? 'me',
+      tmdbId: (data['tmdbId'] as num?)?.toInt() ?? 0,
+      title: data['title']?.toString() ?? 'Offline Watch',
+      type: data['type']?.toString() ?? 'MOVIE',
+      watchedAt: data['watchedAt'] != null
+          ? DateTime.tryParse(data['watchedAt'].toString())?.toLocal() ?? now
+          : now,
+      rating: (data['rating'] as num?)?.toDouble(),
+      review: data['review']?.toString(),
+      tags: (data['tags'] as List<dynamic>?)?.map((t) => t.toString()).toList() ?? const [],
+      isRewatch: data['isRewatch'] == true,
+      isWatching: data['isWatching'] == true,
+      startedAt: data['startedAt'] != null ? DateTime.tryParse(data['startedAt'].toString())?.toLocal() : null,
+      completedAt: data['completedAt'] != null ? DateTime.tryParse(data['completedAt'].toString())?.toLocal() : null,
+      currentSeason: (data['currentSeason'] as num?)?.toInt(),
+      seasons: (data['seasons'] as List<dynamic>?)
+              ?.whereType<num>()
+              .map((s) => s.toInt())
+              .toList() ??
+          const [],
+      watchLocation: data['watchLocation']?.toString(),
+      createdAt: now,
+      updatedAt: now,
+      loggedAt: now,
+      isPendingSync: true,
+      posterPath: data['posterPath']?.toString() ?? data['poster_path']?.toString(),
+      backdropPath: data['backdropPath']?.toString() ?? data['backdrop_path']?.toString(),
+    );
+  }
+
   Future<void> deleteEntry(String id) async {
+    if (id.startsWith('offline_')) {
+      await _storage.removeSyncActionsForEntity(id);
+      await _storage.removeCachedEntry(id);
+      return;
+    }
     try {
       await _api.delete(ApiEndpoints.entry(id));
       await _storage.removeCachedEntry(id);

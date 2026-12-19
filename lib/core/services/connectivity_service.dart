@@ -38,6 +38,7 @@ final connectivityServiceProvider =
 class ConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
   final Connectivity _connectivity;
   StreamSubscription<List<ConnectivityResult>>? _subscription;
+  Timer? _startupRecheckTimer;
   VoidCallback? onReconnected;
 
   ConnectivityNotifier([Connectivity? connectivity])
@@ -59,16 +60,20 @@ class ConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
   }
 
   Future<void> _check() async {
+    if (!mounted) return;
     state = state.copyWith(isChecking: true);
     try {
       final results = await _connectivity.checkConnectivity();
+      if (!mounted) return;
       _handleResults(results);
     } catch (_) {
+      if (!mounted) return;
       state = state.copyWith(isChecking: false);
     }
   }
 
   void _handleResults(List<ConnectivityResult> results) {
+    if (!mounted) return;
     final wasOnline = state.isOnline;
     final isOnline = _isResultOnline(results);
     final type = _resolveType(results);
@@ -80,10 +85,38 @@ class ConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
       lastCheckedAt: DateTime.now(),
     );
 
+    // Cold-start OS connectivity plugins occasionally emit a transient `none`
+    // while the radio/network stack wakes up. Confirm once after 2 seconds.
+    if (!isOnline && _startupRecheckTimer == null) {
+      _startupRecheckTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted && !state.isOnline) {
+          _check();
+        }
+      });
+    } else if (isOnline) {
+      _startupRecheckTimer?.cancel();
+      _startupRecheckTimer = null;
+    }
+
     // If transitioned from offline to online, trigger reconnection callback
     if (!wasOnline && isOnline) {
       onReconnected?.call();
     }
+  }
+
+  /// Reconciles a stale offline banner when an actual backend HTTP response
+  /// succeeds (e.g. after a transient cold-start OS connectivity glitch).
+  void reportReachable() {
+    if (!mounted || state.isOnline) return;
+    _startupRecheckTimer?.cancel();
+    _startupRecheckTimer = null;
+    state = state.copyWith(
+      isOnline: true,
+      isChecking: false,
+      connectionType: state.connectionType == 'None' ? 'Network' : state.connectionType,
+      lastCheckedAt: DateTime.now(),
+    );
+    onReconnected?.call();
   }
 
   bool _isResultOnline(List<ConnectivityResult> results) {
@@ -94,13 +127,15 @@ class ConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
     return results.any((r) =>
         r == ConnectivityResult.wifi ||
         r == ConnectivityResult.mobile ||
-        r == ConnectivityResult.ethernet);
+        r == ConnectivityResult.ethernet ||
+        r == ConnectivityResult.vpn);
   }
 
   String _resolveType(List<ConnectivityResult> results) {
     if (results.contains(ConnectivityResult.wifi)) return 'WiFi';
     if (results.contains(ConnectivityResult.mobile)) return 'Cellular';
     if (results.contains(ConnectivityResult.ethernet)) return 'Ethernet';
+    if (results.contains(ConnectivityResult.vpn)) return 'VPN';
     return 'None';
   }
 
@@ -112,6 +147,7 @@ class ConnectivityNotifier extends StateNotifier<NetworkConnectivityState> {
 
   @override
   void dispose() {
+    _startupRecheckTimer?.cancel();
     _subscription?.cancel();
     super.dispose();
   }

@@ -176,7 +176,7 @@ void main() {
         ),
       );
 
-      expect(find.text('You are offline (3 changes queued to sync)'),
+      expect(find.text('You are offline (3 changes saved locally)'),
           findsOneWidget);
     });
 
@@ -229,9 +229,10 @@ void main() {
       expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
     });
 
-    testWidgets('OfflineStatusBar renders retry button on error',
+    testWidgets('OfflineStatusBar renders friendly error, Review redirect, and Retry button on error',
         (tester) async {
       bool retryPressed = false;
+      bool reviewPressed = false;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -243,16 +244,25 @@ void main() {
               syncState: const OfflineSyncState(
                 status: SyncStatus.error,
                 pendingCount: 1,
-                message: 'Failed to connect to server',
+                message: "Type 'String' is not a subtype of type 'int' of 'index'.",
               ),
               onRetrySync: () => retryPressed = true,
+              onReviewOfflineStorage: () => reviewPressed = true,
             ),
           ),
         ),
       );
 
-      expect(find.text('Failed to connect to server'), findsOneWidget);
+      expect(
+        find.text('1 entry could not be synced. Tap to review or edit it.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('subtype'), findsNothing);
+      expect(find.text('Review'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
+
+      await tester.tap(find.text('Review'));
+      expect(reviewPressed, isTrue);
 
       await tester.tap(find.text('Retry'));
       expect(retryPressed, isTrue);
@@ -303,6 +313,85 @@ void main() {
       expect(find.text('Offline & Local Storage'), findsOneWidget);
       expect(find.text('Sync Now'), findsOneWidget);
       expect(find.text('Refresh'), findsOneWidget);
+    });
+
+    testWidgets('OfflineSyncCard queue sheet masks technical errors and exposes Edit, Retry, and Delete',
+        (tester) async {
+      final storage = OfflineStorageService();
+      final item = await storage.enqueueSyncAction(
+        action: 'CREATE_ENTRY',
+        entityId: 'offline_999',
+        payload: {
+          'title': 'Dune: Part Two',
+          'type': 'MOVIE',
+          'tmdbId': 0,
+        },
+      );
+      await storage.updateSyncActionError(
+        item.queueId,
+        "type 'String' is not a subtype of type 'int' of 'index'",
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            offlineStorageServiceProvider.overrideWithValue(storage),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: OfflineSyncCard(initiallyExpanded: true),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      // Open the Pending Sync Queue sheet
+      expect(find.text('Review, Edit & Delete Pending (1)'), findsOneWidget);
+      await tester.tap(find.text('Review, Edit & Delete Pending (1)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Offline Pending Entries'), findsOneWidget);
+      expect(find.text('Dune: Part Two'), findsOneWidget);
+      expect(find.textContaining('subtype'), findsNothing);
+      expect(find.textContaining('of \'index\''), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byTooltip('Delete entry'), findsOneWidget);
+
+      // Clean up open bottom sheet cleanly
+      Navigator.of(tester.element(find.text('Offline Pending Entries'))).pop();
+      await tester.pumpAndSettle();
+    });
+  });
+
+  group('Offline Storage Entity Helpers Tests', () {
+    test('updatePendingCreateForEntity updates payload and removeSyncActionsForEntity cleans queue', () async {
+      final storage = OfflineStorageService();
+      await storage.enqueueSyncAction(
+        action: 'CREATE_ENTRY',
+        entityId: 'offline_abc',
+        payload: {'title': 'Old Wrong Title', 'tmdbId': 0},
+      );
+
+      final updated = await storage.updatePendingCreateForEntity(
+        'offline_abc',
+        {'title': 'Corrected Title', 'tmdbId': 693134},
+      );
+      expect(updated, isTrue);
+
+      final pendingAfterEdit = await storage.getPendingSyncActions();
+      expect(pendingAfterEdit.length, 1);
+      expect(pendingAfterEdit.first.payload['title'], 'Corrected Title');
+      expect(pendingAfterEdit.first.payload['tmdbId'], 693134);
+      expect(pendingAfterEdit.first.lastError, isNull);
+
+      await storage.removeSyncActionsForEntity('offline_abc');
+      final pendingAfterRemove = await storage.getPendingSyncActions();
+      expect(pendingAfterRemove, isEmpty);
     });
   });
 }

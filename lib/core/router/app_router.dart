@@ -260,7 +260,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/profile',
-            builder: (context, state) => const ProfileScreen(),
+            builder: (context, state) => ProfileScreen(
+              openOfflineSync: state.uri.queryParameters['openOfflineSync'] == 'true',
+              offlineSyncNonce: state.uri.queryParameters['t'],
+            ),
           ),
         ],
       ),

@@ -86,23 +86,47 @@ class _MindLensScreenState extends ConsumerState<MindLensScreen> {
   }
 
   Future<void> _fetchMindLensData() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+    final repo = ref.read(mindLensRepositoryProvider);
+    if (_insights == null) {
+      try {
+        final cached = await repo.getCachedInsights();
+        if (cached != null && mounted) {
+          setState(() {
+            _insights = cached;
+            _isLoading = false;
+            _error = null;
+          });
+        }
+      } catch (_) {}
+    }
+
+    if (_insights == null && mounted) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
+
     try {
-      final repo = ref.read(mindLensRepositoryProvider);
       final data = await repo.getInsights();
       if (mounted) {
         setState(() {
           _insights = data;
           _isLoading = false;
+          _error = null;
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = AppErrorHandler.toUserFriendlyMessage(e, defaultMessage: 'Could not generate MindLens insights at this time.');
+          // Keep already-hydrated cached insights visible instead of flashing
+          // an offline error card during cold start or transient glitches.
+          if (_insights == null) {
+            _error = AppErrorHandler.toUserFriendlyMessage(
+              e,
+              defaultMessage: 'Could not generate MindLens insights at this time.',
+            );
+          }
           _isLoading = false;
         });
       }

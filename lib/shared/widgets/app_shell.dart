@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,13 +21,20 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   int _currentIndex = 0;
   String? _lastRecordedRoute;
+  Timer? _updateStaggerTimer;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAutoUpdate();
+    _updateStaggerTimer = Timer(const Duration(milliseconds: 700), () {
+      if (mounted) _checkAutoUpdate();
     });
+  }
+
+  @override
+  void dispose() {
+    _updateStaggerTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _checkAutoUpdate() async {

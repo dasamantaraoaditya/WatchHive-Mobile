@@ -351,11 +351,17 @@ class AppErrorHandler {
 
     if (lower.contains('null check operator used on a null value') ||
         lower.contains('rangeerror') ||
-        lower.contains('nosuchmethoderror') ||
+        lower.contains('nosuchmethod') ||
         lower.contains('unhandled') ||
         lower.contains('stack trace') ||
         lower.contains('closure') ||
-        lower.contains('typeerror')) {
+        lower.contains('typeerror') ||
+        lower.contains('is not a subtype of type') ||
+        lower.contains('in type cast') ||
+        lower.contains("of 'index'") ||
+        lower.contains('formatexception') ||
+        lower.contains('databaseexception') ||
+        lower.contains('sqlite')) {
       return _formatWithAction(
         defaultMessage ?? 'Something went wrong. Please try again.',
         action: action,

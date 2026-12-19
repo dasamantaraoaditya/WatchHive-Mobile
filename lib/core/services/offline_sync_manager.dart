@@ -68,9 +68,185 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
     refreshPendingCount();
   }
 
+  static String formatBannerFailureSummary(int remainingCount) {
+    if (remainingCount <= 1) {
+      return '1 entry could not be synced. Tap to review or edit it.';
+    }
+    return '$remainingCount entries could not be synced. Tap to review or edit them.';
+  }
+
   Future<void> refreshPendingCount() async {
-    final count = await _storage.getPendingCount();
-    state = state.copyWith(pendingCount: count);
+    final items = await _storage.getPendingSyncActions();
+    final count = items.length;
+    final hasErrors = items.any((it) => it.lastError != null && it.lastError!.trim().isNotEmpty);
+    state = state.copyWith(
+      pendingCount: count,
+      status: count == 0
+          ? SyncStatus.idle
+          : (hasErrors && state.status != SyncStatus.syncing ? SyncStatus.error : state.status),
+      message: count == 0
+          ? null
+          : (hasErrors ? formatBannerFailureSummary(count) : state.message),
+    );
+  }
+
+  Map<String, dynamic>? _asMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) return Map<String, dynamic>.from(value);
+    return null;
+  }
+
+  Future<Entry?> _syncItem(
+    SyncQueueItem item, {
+    Function(Entry syncedEntry, String temporaryId)? onEntrySynced,
+  }) async {
+    final cleanPayload = _cleanPayload(item.payload);
+
+    switch (item.action) {
+      case 'CREATE_ENTRY':
+        // If logged offline with title only (tmdbId == 0), auto-resolve via TMDB now that we're online
+        if ((cleanPayload['tmdbId'] == null || cleanPayload['tmdbId'] == 0) &&
+            cleanPayload['title'] != null) {
+          try {
+            final searchRes = await _api.get(
+              ApiEndpoints.tmdbSearch,
+              queryParameters: {'query': cleanPayload['title'].toString().trim()},
+            );
+            final searchMap = _asMap(searchRes.data);
+            final list = (searchMap?['results'] is List)
+                ? (searchMap!['results'] as List<dynamic>)
+                : const <dynamic>[];
+            final first = list.isNotEmpty ? _asMap(list.first) : null;
+            if (first != null) {
+              cleanPayload['tmdbId'] = (first['id'] as num?)?.toInt() ?? 0;
+              final mediaType = first['media_type']?.toString().toUpperCase();
+              if (mediaType == 'TV') {
+                cleanPayload['type'] = 'TV_SHOW';
+              } else if (mediaType == 'MOVIE') {
+                cleanPayload['type'] = 'MOVIE';
+              }
+              if (first['poster_path'] != null) {
+                cleanPayload['posterPath'] = first['poster_path'];
+              }
+              if (first['backdrop_path'] != null) {
+                cleanPayload['backdropPath'] = first['backdrop_path'];
+              }
+            }
+          } catch (lookupErr) {
+            debugPrint('[OfflineSyncManager] Could not auto-resolve TMDb ID: $lookupErr');
+          }
+        }
+
+        final response = await _api.post(
+          ApiEndpoints.entries,
+          data: cleanPayload,
+        );
+        final data = _asMap(response.data);
+        final createdJson = data != null ? (_asMap(data['entry']) ?? data) : null;
+        if (createdJson == null) {
+          throw const FormatException('Unexpected response format while saving entry.');
+        }
+        final realEntry = Entry.fromJson(createdJson);
+
+        // Replace temporary entry in cache with real backend entry
+        await _storage.removeCachedEntry(item.entityId);
+        await _storage.insertOrUpdateCachedEntry(realEntry);
+        await _storage.removeSyncAction(item.queueId);
+
+        onEntrySynced?.call(realEntry, item.entityId);
+        return realEntry;
+
+      case 'UPDATE_ENTRY':
+        // If an offline-only draft had an UPDATE queued instead of updating CREATE, post as new entry.
+        if (item.entityId.startsWith('offline_')) {
+          final response = await _api.post(ApiEndpoints.entries, data: cleanPayload);
+          final data = _asMap(response.data);
+          final createdJson = data != null ? (_asMap(data['entry']) ?? data) : null;
+          if (createdJson == null) {
+            throw const FormatException('Unexpected response format while saving entry.');
+          }
+          final realEntry = Entry.fromJson(createdJson);
+          await _storage.removeCachedEntry(item.entityId);
+          await _storage.insertOrUpdateCachedEntry(realEntry);
+          await _storage.removeSyncAction(item.queueId);
+          onEntrySynced?.call(realEntry, item.entityId);
+          return realEntry;
+        }
+
+        final response = await _api.put(
+          ApiEndpoints.entry(item.entityId),
+          data: cleanPayload,
+        );
+        final data = _asMap(response.data);
+        final updatedJson = data != null ? (_asMap(data['entry']) ?? data) : null;
+        if (updatedJson == null) {
+          throw const FormatException('Unexpected response format while updating entry.');
+        }
+        final updatedEntry = Entry.fromJson(updatedJson);
+
+        await _storage.insertOrUpdateCachedEntry(updatedEntry);
+        await _storage.removeSyncAction(item.queueId);
+        return updatedEntry;
+
+      case 'DELETE_ENTRY':
+        if (!item.entityId.startsWith('offline_')) {
+          await _api.delete(ApiEndpoints.entry(item.entityId));
+        }
+        await _storage.removeCachedEntry(item.entityId);
+        await _storage.removeSyncAction(item.queueId);
+        return null;
+
+      case 'ADD_WATCHLIST_ITEM':
+        final listId = item.payload['listId'] as String?;
+        String? actualListId = (listId != null && listId != 'cached_watchlist') ? listId : null;
+        if (actualListId == null) {
+          final wlRes = await _api.get(ApiEndpoints.lists);
+          final wlMap = _asMap(wlRes.data);
+          final dynamic rawLists = wlMap != null ? wlMap['lists'] : wlRes.data;
+          if (rawLists is List) {
+            for (final candidate in rawLists) {
+              final m = _asMap(candidate);
+              if (m != null && m['type'] == 'WATCHLIST' && m['id'] != null) {
+                actualListId = m['id'].toString();
+                break;
+              }
+            }
+          }
+        }
+        if (actualListId != null) {
+          await _api.post(ApiEndpoints.listItems(actualListId), data: cleanPayload);
+        }
+        await _storage.removeSyncAction(item.queueId);
+        return null;
+
+      case 'REMOVE_WATCHLIST_ITEM':
+        final listId = item.payload['listId'] as String?;
+        String? actualListId = (listId != null && listId != 'cached_watchlist') ? listId : null;
+        if (actualListId == null) {
+          final wlRes = await _api.get(ApiEndpoints.lists);
+          final wlMap = _asMap(wlRes.data);
+          final dynamic rawLists = wlMap != null ? wlMap['lists'] : wlRes.data;
+          if (rawLists is List) {
+            for (final candidate in rawLists) {
+              final m = _asMap(candidate);
+              if (m != null && m['type'] == 'WATCHLIST' && m['id'] != null) {
+                actualListId = m['id'].toString();
+                break;
+              }
+            }
+          }
+        }
+        final itemId = item.payload['itemId']?.toString() ?? item.entityId;
+        if (actualListId != null && itemId.isNotEmpty) {
+          await _api.delete('${ApiEndpoints.listItems(actualListId)}/$itemId');
+        }
+        await _storage.removeSyncAction(item.queueId);
+        return null;
+
+      default:
+        await _storage.removeSyncAction(item.queueId);
+        return null;
+    }
   }
 
   /// Process all pending offline sync actions
@@ -83,7 +259,7 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
     if (!isOnline) {
       state = state.copyWith(
         status: SyncStatus.error,
-        message: 'Cannot sync while offline. Please check your connection.',
+        message: 'You appear to be offline. Connect to sync your pending changes.',
       );
       return;
     }
@@ -103,131 +279,22 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
       status: SyncStatus.syncing,
       pendingCount: items.length,
       syncedCount: 0,
-      message: 'Syncing ${items.length} offline changes...',
+      message: 'Syncing ${items.length} offline ${items.length == 1 ? 'change' : 'changes'}...',
     );
 
     int successCount = 0;
-    String? lastError;
 
     for (final item in items) {
       try {
-        final cleanPayload = _cleanPayload(item.payload);
-
-        switch (item.action) {
-          case 'CREATE_ENTRY':
-            // If logged offline with title only (tmdbId == 0), auto-resolve via TMDB now that we're online
-            if ((cleanPayload['tmdbId'] == null || cleanPayload['tmdbId'] == 0) && cleanPayload['title'] != null) {
-              try {
-                final searchRes = await _api.get(
-                  ApiEndpoints.tmdbSearch,
-                  queryParameters: {'query': cleanPayload['title'].toString().trim()},
-                );
-                final list = (searchRes.data['results'] as List<dynamic>?) ?? [];
-                if (list.isNotEmpty) {
-                  final first = list.first as Map<String, dynamic>;
-                  cleanPayload['tmdbId'] = (first['id'] as num?)?.toInt() ?? 0;
-                  final mediaType = first['media_type']?.toString().toUpperCase();
-                  if (mediaType == 'TV') {
-                    cleanPayload['type'] = 'TV_SHOW';
-                  } else if (mediaType == 'MOVIE') {
-                    cleanPayload['type'] = 'MOVIE';
-                  }
-                  if (first['poster_path'] != null) {
-                    cleanPayload['posterPath'] = first['poster_path'];
-                  }
-                  if (first['backdrop_path'] != null) {
-                    cleanPayload['backdropPath'] = first['backdrop_path'];
-                  }
-                }
-              } catch (lookupErr) {
-                debugPrint('[OfflineSyncManager] Could not auto-resolve TMDb ID: $lookupErr');
-              }
-            }
-
-            final response = await _api.post(
-              ApiEndpoints.entries,
-              data: cleanPayload,
-            );
-            final data = response.data as Map<String, dynamic>;
-            final createdJson = (data['entry'] ?? data) as Map<String, dynamic>;
-            final realEntry = Entry.fromJson(createdJson);
-
-            // Replace temporary entry in cache with real backend entry
-            await _storage.removeCachedEntry(item.entityId);
-            await _storage.insertOrUpdateCachedEntry(realEntry);
-            await _storage.removeSyncAction(item.queueId);
-
-            onEntrySynced?.call(realEntry, item.entityId);
-            successCount++;
-            break;
-
-          case 'UPDATE_ENTRY':
-            final response = await _api.put(
-              ApiEndpoints.entry(item.entityId),
-              data: cleanPayload,
-            );
-            final data = response.data as Map<String, dynamic>;
-            final updatedJson = (data['entry'] ?? data) as Map<String, dynamic>;
-            final updatedEntry = Entry.fromJson(updatedJson);
-
-            await _storage.insertOrUpdateCachedEntry(updatedEntry);
-            await _storage.removeSyncAction(item.queueId);
-            successCount++;
-            break;
-
-          case 'DELETE_ENTRY':
-            await _api.delete(ApiEndpoints.entry(item.entityId));
-            await _storage.removeCachedEntry(item.entityId);
-            await _storage.removeSyncAction(item.queueId);
-            successCount++;
-            break;
-
-          case 'ADD_WATCHLIST_ITEM':
-            final listId = item.payload['listId'] as String?;
-            String? actualListId = (listId != null && listId != 'cached_watchlist') ? listId : null;
-            if (actualListId == null) {
-              final wlRes = await _api.get(ApiEndpoints.lists);
-              final lists = (wlRes.data['lists'] ?? wlRes.data) as List<dynamic>;
-              final wl = lists.firstWhere(
-                (l) => l['type'] == 'WATCHLIST',
-                orElse: () => null,
-              );
-              if (wl != null) actualListId = wl['id'] as String;
-            }
-            if (actualListId != null) {
-              await _api.post(ApiEndpoints.listItems(actualListId), data: cleanPayload);
-            }
-            await _storage.removeSyncAction(item.queueId);
-            successCount++;
-            break;
-
-          case 'REMOVE_WATCHLIST_ITEM':
-            final listId = item.payload['listId'] as String?;
-            String? actualListId = (listId != null && listId != 'cached_watchlist') ? listId : null;
-            if (actualListId == null) {
-              final wlRes = await _api.get(ApiEndpoints.lists);
-              final lists = (wlRes.data['lists'] ?? wlRes.data) as List<dynamic>;
-              final wl = lists.firstWhere(
-                (l) => l['type'] == 'WATCHLIST',
-                orElse: () => null,
-              );
-              if (wl != null) actualListId = wl['id'] as String;
-            }
-            final itemId = item.payload['itemId']?.toString() ?? item.entityId;
-            if (actualListId != null && itemId.isNotEmpty) {
-              await _api.delete('${ApiEndpoints.listItems(actualListId)}/$itemId');
-            }
-            await _storage.removeSyncAction(item.queueId);
-            successCount++;
-            break;
-
-          default:
-            await _storage.removeSyncAction(item.queueId);
-        }
+        await _syncItem(item, onEntrySynced: onEntrySynced);
+        successCount++;
       } catch (e) {
-        lastError = AppErrorHandler.toUserFriendlyMessage(e);
+        final friendly = AppErrorHandler.toUserFriendlyMessage(
+          e,
+          defaultMessage: 'This entry could not sync right now. Try editing it or retrying.',
+        );
         debugPrint('[OfflineSyncManager] Error syncing ${item.action} (${item.queueId}): $e');
-        await _storage.updateSyncActionError(item.queueId, lastError);
+        await _storage.updateSyncActionError(item.queueId, friendly);
       }
     }
 
@@ -242,9 +309,8 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
         message: 'All offline changes synced! 🐝✨',
         lastSyncedAt: DateTime.now(),
       );
-      // Reset back to idle after a moment
       Future.delayed(const Duration(seconds: 4), () {
-        if (state.status == SyncStatus.completed) {
+        if (mounted && state.status == SyncStatus.completed) {
           state = state.copyWith(status: SyncStatus.idle, message: null);
         }
       });
@@ -253,9 +319,90 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
         status: SyncStatus.error,
         pendingCount: remainingCount,
         syncedCount: successCount,
-        message: lastError ?? '$remainingCount item(s) could not be synced. Will retry.',
+        message: formatBannerFailureSummary(remainingCount),
       );
     }
+  }
+
+  /// Retries syncing a single queued action by [queueId].
+  /// Returns `true` if synced cleanly, `false` if it failed or is offline.
+  Future<bool> syncSingleAction(
+    String queueId, {
+    Function(Entry syncedEntry, String temporaryId)? onEntrySynced,
+  }) async {
+    final isOnline = await _connectivity.checkConnection();
+    if (!isOnline) {
+      state = state.copyWith(
+        status: SyncStatus.error,
+        message: 'You appear to be offline. Your edit was saved locally.',
+      );
+      return false;
+    }
+
+    final items = await _storage.getPendingSyncActions();
+    final idx = items.indexWhere((it) => it.queueId == queueId);
+    if (idx < 0) return true;
+
+    final item = items[idx];
+    try {
+      await _syncItem(item, onEntrySynced: onEntrySynced);
+      final remaining = await _storage.getPendingCount();
+      if (remaining == 0) {
+        state = state.copyWith(
+          status: SyncStatus.completed,
+          pendingCount: 0,
+          syncedCount: 1,
+          message: 'Entry synced to your Hive! 🐝✨',
+          lastSyncedAt: DateTime.now(),
+        );
+        Future.delayed(const Duration(seconds: 4), () {
+          if (mounted && state.status == SyncStatus.completed) {
+            state = state.copyWith(status: SyncStatus.idle, message: null);
+          }
+        });
+      } else {
+        await refreshPendingCount();
+      }
+      return true;
+    } catch (e) {
+      final friendly = AppErrorHandler.toUserFriendlyMessage(
+        e,
+        defaultMessage: 'This entry could not sync right now. Try editing it or retrying.',
+      );
+      debugPrint('[OfflineSyncManager] Error syncing single item ${item.queueId}: $e');
+      await _storage.updateSyncActionError(item.queueId, friendly);
+      final remaining = await _storage.getPendingCount();
+      state = state.copyWith(
+        status: SyncStatus.error,
+        pendingCount: remaining,
+        message: formatBannerFailureSummary(remaining),
+      );
+      return false;
+    }
+  }
+
+  /// Updates an offline queue item's payload (and cached temporary entry) and attempts to sync immediately.
+  /// Returns `true` if synced cleanly online, `false` if saved locally (still offline or server rejected).
+  Future<bool> updateAndSyncAction(
+    String queueId,
+    String entityId,
+    Map<String, dynamic> newPayload, {
+    Function(Entry syncedEntry, String temporaryId)? onEntrySynced,
+  }) async {
+    await _storage.updateSyncActionPayload(queueId, newPayload);
+
+    // Keep cached temporary entry in sync with edited payload so Entries tab reflects the edit immediately
+    if (entityId.startsWith('offline_')) {
+      final cachedEntry = Entry.fromJson({
+        ...newPayload,
+        'id': entityId,
+        'userId': newPayload['userId']?.toString() ?? 'me',
+        'isPendingSync': true,
+      });
+      await _storage.insertOrUpdateCachedEntry(cachedEntry);
+    }
+
+    return syncSingleAction(queueId, onEntrySynced: onEntrySynced);
   }
 
   Map<String, dynamic> _cleanPayload(Map<String, dynamic> raw) {
@@ -264,18 +411,22 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
     if (clean.containsKey('rating') && (clean['rating'] == null || clean['rating'] == 0)) {
       clean.remove('rating');
     }
+    if (clean['tmdbId'] is String) {
+      clean['tmdbId'] = int.tryParse(clean['tmdbId'] as String) ?? 0;
+    } else if (clean['tmdbId'] is num) {
+      clean['tmdbId'] = (clean['tmdbId'] as num).toInt();
+    }
     clean.remove('isPendingSync');
     clean.remove('id');
     return clean;
   }
 
-  Future<void> discardAction(String queueId) async {
+  Future<void> discardAction(String queueId, {String? entityId}) async {
     await _storage.removeSyncAction(queueId);
-    await refreshPendingCount();
-    final items = await _storage.getPendingSyncActions();
-    if (items.isEmpty) {
-      state = state.copyWith(status: SyncStatus.idle, message: null, pendingCount: 0);
+    if (entityId != null && entityId.startsWith('offline_')) {
+      await _storage.removeCachedEntry(entityId);
     }
+    await refreshPendingCount();
   }
 
   Future<void> discardAllFailed() async {
@@ -283,15 +434,11 @@ class OfflineSyncManager extends StateNotifier<OfflineSyncState> {
     for (final item in items) {
       if (item.lastError != null) {
         await _storage.removeSyncAction(item.queueId);
+        if (item.action == 'CREATE_ENTRY' && item.entityId.startsWith('offline_')) {
+          await _storage.removeCachedEntry(item.entityId);
+        }
       }
     }
     await refreshPendingCount();
-    final remaining = await _storage.getPendingCount();
-    state = state.copyWith(
-      status: remaining == 0 ? SyncStatus.idle : state.status,
-      message: remaining == 0 ? null : state.message,
-      pendingCount: remaining,
-    );
   }
 }
-
