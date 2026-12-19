@@ -182,5 +182,19 @@ void main() {
       expect(wrapped.toString(), isNot(contains('DioException')));
       expect(wrapped.toString(), contains('temporarily unavailable'));
     });
+
+    test('Masks Dart runtime TypeError subtype and index cast strings cleanly', () {
+      const rawIndexCast = "type 'String' is not a subtype of type 'int' of 'index'";
+      final clean1 = AppErrorHandler.sanitize(rawIndexCast);
+      expect(clean1, isNot(contains('subtype')));
+      expect(clean1, isNot(contains('index')));
+      expect(clean1, equals('Something went wrong. Please try again.'));
+
+      const rawCast = "TypeError: type 'Null' is not a subtype of type 'Map<String, dynamic>' in type cast";
+      final clean2 = AppErrorHandler.sanitize(rawCast);
+      expect(clean2, isNot(contains('subtype')));
+      expect(clean2, isNot(contains('type cast')));
+      expect(clean2, equals('Something went wrong. Please try again.'));
+    });
   });
 }

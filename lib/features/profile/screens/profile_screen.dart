@@ -30,7 +30,14 @@ import '../../../core/services/app_update_service.dart';
 import '../../../shared/widgets/app_update_dialog.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
-  const ProfileScreen({super.key});
+  final bool openOfflineSync;
+  final String? offlineSyncNonce;
+
+  const ProfileScreen({
+    super.key,
+    this.openOfflineSync = false,
+    this.offlineSyncNonce,
+  });
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -38,6 +45,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final GlobalKey _dataManagementKey = GlobalKey();
+  final GlobalKey _offlineSyncKey = GlobalKey();
+  final GlobalKey<OfflineSyncCardState> _offlineSyncCardKey = GlobalKey<OfflineSyncCardState>();
   bool _isLoading = true;
   bool _isEditingBio = false;
   late final TextEditingController _bioTextController;
@@ -75,6 +84,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     super.initState();
     _bioTextController = TextEditingController();
     _loadProfileData();
+    if (widget.openOfflineSync) {
+      _openOfflineSyncSection();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.openOfflineSync &&
+        (!oldWidget.openOfflineSync || widget.offlineSyncNonce != oldWidget.offlineSyncNonce)) {
+      _openOfflineSyncSection();
+    }
+  }
+
+  void _openOfflineSyncSection() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _offlineSyncKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+        );
+      }
+      Future.delayed(const Duration(milliseconds: 220), () {
+        if (mounted) {
+          _offlineSyncCardKey.currentState?.expandAndOpenQueue();
+        }
+      });
+    });
   }
 
   @override
@@ -1611,7 +1652,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 16),
 
           // Offline & Local Storage Management
-          const OfflineSyncCard(),
+          KeyedSubtree(
+            key: _offlineSyncKey,
+            child: OfflineSyncCard(
+              key: _offlineSyncCardKey,
+              initiallyExpanded: widget.openOfflineSync,
+            ),
+          ),
           const SizedBox(height: 16),
 
           // Data Management (Export & Import Hive Data)

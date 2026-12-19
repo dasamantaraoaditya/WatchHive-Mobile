@@ -815,6 +815,44 @@ class OfflineStorageService {
     await removeSyncAction(queueId);
   }
 
+  /// Removes all queued sync actions targeting [entityId].
+  Future<void> removeSyncActionsForEntity(String entityId) async {
+    final matching = _memQueue.values
+        .where((item) => item.entityId == entityId)
+        .map((item) => item.queueId)
+        .toList();
+    for (final qid in matching) {
+      _memQueue.remove(qid);
+    }
+
+    final db = await _getDatabase();
+    if (db != null) {
+      try {
+        await db.delete(
+          'offline_sync_queue',
+          where: 'entityId = ?',
+          whereArgs: [entityId],
+        );
+      } catch (e) {
+        debugPrint('[OfflineStorageService] Error removing sync actions for entity $entityId: $e');
+      }
+    }
+  }
+
+  /// Updates an existing pending CREATE_ENTRY payload in place for an offline-created entity.
+  /// Returns true if a matching pending CREATE_ENTRY existed and was updated.
+  Future<bool> updatePendingCreateForEntity(String entityId, Map<String, dynamic> newPayload) async {
+    final pending = await getPendingSyncActions();
+    final existing = pending.where(
+      (item) => item.entityId == entityId && item.action == 'CREATE_ENTRY',
+    );
+    if (existing.isEmpty) return false;
+    for (final item in existing) {
+      await updateSyncActionPayload(item.queueId, newPayload);
+    }
+    return true;
+  }
+
   Future<void> updateSyncActionPayload(String queueId, Map<String, dynamic> newPayload) async {
     if (_memQueue.containsKey(queueId)) {
       final old = _memQueue[queueId]!;

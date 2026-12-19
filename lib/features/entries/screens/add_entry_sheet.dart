@@ -76,6 +76,7 @@ class AddEntrySheet extends ConsumerStatefulWidget {
   final String? prefillSuggestedByUserId;
   final bool? prefillIsWatching;
   final int? prefillSeason;
+  final String? syncQueueId;
   final VoidCallback? onSuccess;
 
   const AddEntrySheet({
@@ -89,6 +90,7 @@ class AddEntrySheet extends ConsumerStatefulWidget {
     this.prefillSuggestedByUserId,
     this.prefillIsWatching,
     this.prefillSeason,
+    this.syncQueueId,
     this.onSuccess,
   });
 
@@ -205,6 +207,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   List<User> _frequentBuddies = [];
 
   bool get isEditing => widget.editEntry != null;
+  bool get _canChangeMedia =>
+      !isEditing || widget.syncQueueId != null || widget.editEntry?.isPendingSync == true;
+  bool _clearedMediaForReSelection = false;
 
   @override
   void initState() {
@@ -1121,7 +1126,27 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
       };
 
       bool isPendingSync = false;
-      if (isEditing) {
+      bool syncedOfflineQueue = true;
+      if (widget.syncQueueId != null) {
+        syncedOfflineQueue = await ref
+            .read(offlineSyncManagerProvider.notifier)
+            .updateAndSyncAction(
+              widget.syncQueueId!,
+              widget.editEntry?.id ?? '',
+              data,
+              onEntrySynced: (syncedEntry, _) {
+                ref.read(entriesProvider(true).notifier).updateEntry(syncedEntry);
+                ref.read(entriesProvider(false).notifier).updateEntry(syncedEntry);
+                if (syncedEntry.postToFeed) {
+                  ref.read(feedProvider.notifier).prependEntry(syncedEntry);
+                }
+              },
+            );
+        isPendingSync = !syncedOfflineQueue;
+        ref.read(entriesProvider(true).notifier).refresh();
+        ref.read(entriesProvider(false).notifier).refresh();
+        ref.read(continueWatchingProvider.notifier).refresh();
+      } else if (isEditing) {
         final updated = await ref.read(entriesRepositoryProvider).updateEntry(widget.editEntry!.id, data);
         isPendingSync = updated.isPendingSync;
         ref.read(entriesProvider(true).notifier).updateEntry(updated);
@@ -1181,10 +1206,19 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         Navigator.of(context).pop();
         final targetContext = rootNavigatorKey.currentContext;
         if (targetContext == null || !targetContext.mounted) return;
-        if (isPendingSync) {
+        if (widget.syncQueueId != null) {
+          if (syncedOfflineQueue) {
+            WHAlert.showSuccess(targetContext, 'Entry updated and synced to your Hive!');
+          } else {
+            WHAlert.showInfo(
+              targetContext,
+              'Updated locally in Offline Storage. Tap Retry when you are ready to sync.',
+            );
+          }
+        } else if (isPendingSync) {
           WHAlert.showInfo(
             targetContext,
-            'Saved offline. Will sync automatically when reconnected.',
+            'Saved to Offline & Local Storage. You can review or edit it anytime from Profile.',
           );
         } else {
           PostLogSuccessDialog.show(
@@ -1242,7 +1276,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     final runtime = _mediaDetails?['runtime'] != null ? '${_mediaDetails!['runtime']} min' : _mediaDetails?['number_of_seasons'] != null ? '${_mediaDetails!['number_of_seasons']} Season${_mediaDetails!['number_of_seasons'] > 1 ? 's' : ''}' : '';
     final voteAverage = _selectedMedia?.voteAverage ?? (_mediaDetails?['vote_average'] as num?)?.toDouble();
     final overview = _selectedMedia?.overview ?? _mediaDetails?['overview'] as String?;
-    final hasSelectedMedia = _tmdbId > 0 || _selectedMedia != null || isEditing;
+    final hasSelectedMedia = _tmdbId > 0 ||
+        _selectedMedia != null ||
+        (isEditing && !_clearedMediaForReSelection);
 
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final screenHeight = MediaQuery.of(context).size.height;
@@ -1600,7 +1636,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                         ],
                                       ),
                                     ),
-                                    if (!isEditing) IconButton(icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20), onPressed: () => setState(() { _tmdbId = 0; _selectedMedia = null; _mediaDetails = null; _selectedSeasons.clear(); _titleController.clear(); _searchController.clear(); _hasWatchedBefore = false; _previousEntry = null; })),
+                                    if (_canChangeMedia) IconButton(icon: const Icon(Icons.close_rounded, color: AppColors.error, size: 20), onPressed: () => setState(() { _clearedMediaForReSelection = true; _tmdbId = 0; _selectedMedia = null; _mediaDetails = null; _selectedSeasons.clear(); _titleController.clear(); _searchController.clear(); _hasWatchedBefore = false; _previousEntry = null; })),
                                   ],
                                 ),
                               ),
@@ -1664,6 +1700,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                         onTap: () {
                                           HapticFeedback.selectionClick();
                                           setState(() {
+                                            _clearedMediaForReSelection = false;
                                             _selectedMedia = media;
                                             _tmdbId = media.id;
                                             _titleController.text = media.title;
@@ -1689,6 +1726,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                     HapticFeedback.selectionClick();
                                     final custom = _searchController.text.trim();
                                     setState(() {
+                                      _clearedMediaForReSelection = false;
                                       _titleController.text = custom;
                                       _tmdbId = 0;
                                       _selectedMedia = MediaResult(
