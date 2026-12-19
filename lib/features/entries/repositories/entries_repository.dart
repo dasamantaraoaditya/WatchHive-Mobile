@@ -251,11 +251,18 @@ class EntriesRepository {
                 isPendingSync: true,
               );
 
-        await _storage.enqueueSyncAction(
-          action: 'UPDATE_ENTRY',
-          entityId: id,
-          payload: data,
+        final updatedExisting = await _storage.updatePendingActionForEntity(
+          id,
+          'UPDATE_ENTRY',
+          data,
         );
+        if (!updatedExisting) {
+          await _storage.enqueueSyncAction(
+            action: 'UPDATE_ENTRY',
+            entityId: id,
+            payload: data,
+          );
+        }
         await _storage.insertOrUpdateCachedEntry(updated);
         return updated;
       }
