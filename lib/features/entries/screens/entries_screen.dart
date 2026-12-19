@@ -142,20 +142,15 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
         offset: 0,
       );
 
-      // Only retain genuine unsynced offline entries that match the current filters
-      final pendingSyncEntries = state.entries.where((e) {
-        if (!e.isPendingSync) return false;
-        if (e.isWatching != isWatching) return false;
-        if (finalType != null && e.type != finalType) return false;
-        if (finalSearch.trim().isNotEmpty &&
-            !e.title.toLowerCase().contains(finalSearch.trim().toLowerCase())) {
-          return false;
-        }
-        return true;
-      }).toList();
+      final pendingSyncEntries = _mergePendingWithFetched(
+        current: state.entries,
+        fetched: result.entries,
+        typeFilter: finalType,
+        searchQuery: finalSearch,
+      );
 
       state = state.copyWith(
-        entries: [...pendingSyncEntries, ...result.entries],
+        entries: pendingSyncEntries,
         isLoading: false,
         hasMore: result.pagination.hasMore,
         clearError: true,
@@ -180,19 +175,15 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
         offset: 0,
       );
 
-      final pendingSyncEntries = state.entries.where((e) {
-        if (!e.isPendingSync) return false;
-        if (e.isWatching != isWatching) return false;
-        if (state.typeFilter != null && e.type != state.typeFilter) return false;
-        if (state.searchQuery.trim().isNotEmpty &&
-            !e.title.toLowerCase().contains(state.searchQuery.trim().toLowerCase())) {
-          return false;
-        }
-        return true;
-      }).toList();
+      final mergedEntries = _mergePendingWithFetched(
+        current: state.entries,
+        fetched: result.entries,
+        typeFilter: state.typeFilter,
+        searchQuery: state.searchQuery,
+      );
 
       state = state.copyWith(
-        entries: [...pendingSyncEntries, ...result.entries],
+        entries: mergedEntries,
         isLoading: false,
         hasMore: result.pagination.hasMore,
         clearError: true,
@@ -267,15 +258,51 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
     }
   }
 
+  List<Entry> _mergePendingWithFetched({
+    required List<Entry> current,
+    required List<Entry> fetched,
+    String? typeFilter,
+    String searchQuery = '',
+  }) {
+    // Offline cache reads already include pending entries (including edits);
+    // skipping pending IDs present in [fetched] prevents 2x/3x duplicate cards.
+    final fetchedIds = fetched.map((e) => e.id).toSet();
+    final seenIds = <String>{};
+    final merged = <Entry>[];
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+
+    for (final e in current) {
+      if (!e.isPendingSync) continue;
+      if (e.isWatching != isWatching) continue;
+      if (typeFilter != null && e.type != typeFilter) continue;
+      if (normalizedQuery.isNotEmpty &&
+          !e.title.toLowerCase().contains(normalizedQuery)) {
+        continue;
+      }
+      if (fetchedIds.contains(e.id)) continue;
+      if (seenIds.add(e.id)) {
+        merged.add(e);
+      }
+    }
+
+    for (final e in fetched) {
+      if (seenIds.add(e.id)) {
+        merged.add(e);
+      }
+    }
+    return merged;
+  }
+
   void updateEntry(Entry updated) {
     if (updated.isWatching == isWatching) {
-      final exists = state.entries.any((e) => e.id == updated.id);
-      if (exists) {
-        state = state.copyWith(
-          entries: state.entries.map((e) => e.id == updated.id ? updated : e).toList(),
-        );
+      final firstIndex = state.entries.indexWhere((e) => e.id == updated.id);
+      final remaining = state.entries.where((e) => e.id != updated.id).toList();
+      if (firstIndex != -1) {
+        final insertAt = firstIndex.clamp(0, remaining.length);
+        remaining.insert(insertAt, updated);
+        state = state.copyWith(entries: remaining);
       } else {
-        state = state.copyWith(entries: [updated, ...state.entries]);
+        state = state.copyWith(entries: [updated, ...remaining]);
       }
     } else {
       state = state.copyWith(

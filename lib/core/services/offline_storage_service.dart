@@ -839,12 +839,16 @@ class OfflineStorageService {
     }
   }
 
-  /// Updates an existing pending CREATE_ENTRY payload in place for an offline-created entity.
-  /// Returns true if a matching pending CREATE_ENTRY existed and was updated.
-  Future<bool> updatePendingCreateForEntity(String entityId, Map<String, dynamic> newPayload) async {
+  /// Updates an existing pending queue action payload in place for [entityId] and [action].
+  /// Returns true if a matching pending action existed and was updated.
+  Future<bool> updatePendingActionForEntity(
+    String entityId,
+    String action,
+    Map<String, dynamic> newPayload,
+  ) async {
     final pending = await getPendingSyncActions();
     final existing = pending.where(
-      (item) => item.entityId == entityId && item.action == 'CREATE_ENTRY',
+      (item) => item.entityId == entityId && item.action == action,
     );
     if (existing.isEmpty) return false;
     for (final item in existing) {
@@ -852,6 +856,11 @@ class OfflineStorageService {
     }
     return true;
   }
+
+  /// Updates an existing pending CREATE_ENTRY payload in place for an offline-created entity.
+  /// Returns true if a matching pending CREATE_ENTRY existed and was updated.
+  Future<bool> updatePendingCreateForEntity(String entityId, Map<String, dynamic> newPayload) =>
+      updatePendingActionForEntity(entityId, 'CREATE_ENTRY', newPayload);
 
   Future<void> updateSyncActionPayload(String queueId, Map<String, dynamic> newPayload) async {
     if (_memQueue.containsKey(queueId)) {
