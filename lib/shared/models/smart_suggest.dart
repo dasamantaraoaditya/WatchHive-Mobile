@@ -86,6 +86,22 @@ class SmartSuggestItem {
           : null,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'tmdbId': tmdbId,
+        'title': title,
+        'mediaType': mediaType,
+        if (posterPath != null) 'posterPath': posterPath,
+        if (backdropPath != null) 'backdropPath': backdropPath,
+        if (overview != null) 'overview': overview,
+        if (releaseDate != null) 'releaseDate': releaseDate,
+        'voteAverage': voteAverage,
+        'voteCount': voteCount,
+        'score': score,
+        'badges': badges.map((b) => b.toJson()).toList(),
+        'genreNames': genreNames,
+        if (suggestedBy != null) 'suggestedBy': suggestedBy!.toJson(),
+      };
 }
 
 class SmartSuggestResponse {
@@ -112,4 +128,11 @@ class SmartSuggestResponse {
       lastWatchedGenre: json['lastWatchedGenre']?.toString(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'mode': mode,
+        'items': items.map((it) => it.toJson()).toList(),
+        if (lastWatchedTitle != null) 'lastWatchedTitle': lastWatchedTitle,
+        if (lastWatchedGenre != null) 'lastWatchedGenre': lastWatchedGenre,
+      };
 }

@@ -11,16 +11,27 @@ final watchlistRepositoryProvider = Provider<WatchlistRepository>((ref) {
   );
 });
 
-final isInWatchlistProvider = Provider.family<AsyncValue<bool>, int>((ref, tmdbId) {
-  final wlState = ref.watch(watchlistProvider);
-  if (wlState.isLoading && wlState.items.isEmpty) {
-    return const AsyncValue.loading();
-  }
-  final inList = wlState.items.any((item) {
+final watchlistTmdbIdsProvider = Provider<Set<int>>((ref) {
+  final items = ref.watch(watchlistProvider.select((s) => s.items));
+  final ids = <int>{};
+  for (final item in items) {
     final id = item['tmdbId'];
     final parsed = (id as num?)?.toInt() ?? int.tryParse(id?.toString() ?? '');
-    return parsed == tmdbId;
-  });
+    if (parsed != null && parsed > 0) ids.add(parsed);
+  }
+  return ids;
+});
+
+final isInWatchlistProvider = Provider.family<AsyncValue<bool>, int>((ref, tmdbId) {
+  final isInitialLoading = ref.watch(
+    watchlistProvider.select((s) => s.isLoading && s.items.isEmpty),
+  );
+  if (isInitialLoading) {
+    return const AsyncValue.loading();
+  }
+  final inList = ref.watch(
+    watchlistTmdbIdsProvider.select((ids) => ids.contains(tmdbId)),
+  );
   return AsyncValue.data(inList);
 });
 

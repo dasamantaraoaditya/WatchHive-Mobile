@@ -1,17 +1,23 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
+import '../../../core/services/offline_storage_service.dart';
 import '../../../shared/models/suggestion.dart';
 import '../../../shared/models/smart_suggest.dart';
 
 final suggestionsRepositoryProvider = Provider<SuggestionsRepository>((ref) {
-  return SuggestionsRepository(ref.read(apiClientProvider));
+  return SuggestionsRepository(
+    ref.read(apiClientProvider),
+    ref.read(offlineStorageServiceProvider),
+  );
 });
 
 class SuggestionsRepository {
   final ApiClient _api;
+  final OfflineStorageService _storage;
 
-  SuggestionsRepository(this._api);
+  SuggestionsRepository(this._api, [OfflineStorageService? storage])
+      : _storage = storage ?? OfflineStorageService();
 
   Future<List<GroupedSuggestion>> getMySuggestions() async {
     final response = await _api.get('/suggestions/me');
@@ -50,6 +56,22 @@ class SuggestionsRepository {
     await _api.delete('/suggestions/$id');
   }
 
+  String _smartSuggestCacheKey(String userId, String mode) => '$userId:$mode';
+
+  Future<SmartSuggestResponse?> getCachedSmartSuggestions({
+    required String userId,
+    String mode = 'social',
+  }) async {
+    if (userId.trim().isEmpty) return null;
+    final raw = await _storage.getCachedSmartSuggest(_smartSuggestCacheKey(userId, mode));
+    if (raw == null) return null;
+    try {
+      return SmartSuggestResponse.fromJson(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<SmartSuggestResponse> getSmartSuggestions({
     String mode = 'social',
     int limit = 10,
@@ -57,6 +79,7 @@ class SuggestionsRepository {
     List<String>? genres,
     List<int>? excludeIds,
     int? seed,
+    String? cacheUserId,
   }) async {
     final queryParams = <String, dynamic>{
       'mode': mode,
@@ -79,6 +102,12 @@ class SuggestionsRepository {
       '/suggestions/smart-suggest',
       queryParameters: queryParams,
     );
-    return SmartSuggestResponse.fromJson(response.data as Map<String, dynamic>);
+    final parsed = SmartSuggestResponse.fromJson(response.data as Map<String, dynamic>);
+
+    final isStandardQuery = (excludeIds == null || excludeIds.isEmpty) && seed == null;
+    if (isStandardQuery && cacheUserId != null && cacheUserId.isNotEmpty && parsed.items.isNotEmpty) {
+      _storage.cacheSmartSuggest(_smartSuggestCacheKey(cacheUserId, mode), parsed.toJson());
+    }
+    return parsed;
   }
 }

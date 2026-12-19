@@ -135,41 +135,54 @@ class AuthManager {
   }
 
   Future<TokenRefreshResult> _executeRefresh() async {
-    try {
-      final refreshToken = await getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) {
-        return TokenRefreshResult.invalidToken;
-      }
-
-      final dio = Dio(BaseOptions(
-        baseUrl: ApiEndpoints.baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-      ));
-      final response = await dio.post(
-        ApiEndpoints.refreshToken,
-        data: {'refreshToken': refreshToken},
-      );
-
-      if (response.statusCode == 200) {
-        final data = response.data as Map<String, dynamic>;
-        await saveTokens(
-          accessToken: data['accessToken'] as String,
-          refreshToken: data['refreshToken'] as String,
-        );
-        return TokenRefreshResult.success;
-      }
+    final refreshToken = await getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
       return TokenRefreshResult.invalidToken;
-    } on DioException catch (dioErr) {
-      final status = dioErr.response?.statusCode;
-      // 401 or 403 explicitly indicates the refresh token is expired, revoked, or invalid
-      if (status == 401 || status == 403) {
-        return TokenRefreshResult.invalidToken;
-      }
-      // Any other HTTP code or timeout/connection drop is a network/transient issue
-      return TokenRefreshResult.networkError;
-    } catch (_) {
-      return TokenRefreshResult.networkError;
     }
+
+    final dio = Dio(BaseOptions(
+      baseUrl: ApiEndpoints.baseUrl,
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    ));
+
+    // Allow one transient retry so cold backend wake-up or brief TLS hiccups
+    // don't cascade into false offline errors across active tabs.
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final response = await dio.post(
+          ApiEndpoints.refreshToken,
+          data: {'refreshToken': refreshToken},
+        );
+
+        if (response.statusCode == 200) {
+          final data = response.data as Map<String, dynamic>;
+          await saveTokens(
+            accessToken: data['accessToken'] as String,
+            refreshToken: data['refreshToken'] as String,
+          );
+          return TokenRefreshResult.success;
+        }
+        return TokenRefreshResult.invalidToken;
+      } on DioException catch (dioErr) {
+        final status = dioErr.response?.statusCode;
+        // 401 or 403 explicitly indicates the refresh token is expired, revoked, or invalid
+        if (status == 401 || status == 403) {
+          return TokenRefreshResult.invalidToken;
+        }
+        if (attempt == 0) {
+          await Future.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        return TokenRefreshResult.networkError;
+      } catch (_) {
+        if (attempt == 0) {
+          await Future.delayed(const Duration(milliseconds: 500));
+          continue;
+        }
+        return TokenRefreshResult.networkError;
+      }
+    }
+    return TokenRefreshResult.networkError;
   }
 }

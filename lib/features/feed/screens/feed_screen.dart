@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +44,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
   bool _isFriendsBannerDismissed = false;
   bool _isYearReviewBannerChecked = false;
   bool _isYearReviewBannerDismissed = false;
+  Timer? _bootStaggerTimer;
+  Timer? _pushStaggerTimer;
   List<User> _suggestedUsers = [];
   final Map<String, bool> _followingMap = {};
   final Map<String, bool> _loadingFollowMap = {};
@@ -54,14 +57,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
 
-    // Check if feed needs fresh data when arriving on feed screen
+    // Check if feed needs fresh data when arriving on feed screen,
+    // and stagger secondary boot work so critical Feed + SmartSuggest requests get priority.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(feedProvider.notifier).onArrivedAtFeed();
+      if (!mounted) return;
+      ref.read(feedProvider.notifier).onArrivedAtFeed();
+      _checkYearReviewBannerDismissed();
+      _bootStaggerTimer?.cancel();
+      _bootStaggerTimer = Timer(const Duration(milliseconds: 500), () {
+        if (!mounted) return;
         _checkFriendsBannerDismissed();
-        _checkYearReviewBannerDismissed();
         _refreshFollowStatsOnce();
-      }
+      });
     });
   }
 
@@ -277,10 +284,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
     final auth = ref.read(authStateProvider).value;
     if (auth != null && auth.isAuthenticated) {
       _hasSyncedPush = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _pushStaggerTimer?.cancel();
+      _pushStaggerTimer = Timer(const Duration(milliseconds: 600), () async {
         if (!mounted) return;
         final granted = await PushNotificationService.instance.requestPermission();
-        if (granted) {
+        if (granted && mounted) {
           ref.read(authStateProvider.notifier).syncDeviceToken();
         }
       });
@@ -328,6 +336,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
 
   @override
   void dispose() {
+    _bootStaggerTimer?.cancel();
+    _pushStaggerTimer?.cancel();
     appRouteObserver.unsubscribe(this);
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
@@ -496,10 +506,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                         }
                         final entry = feedState.entries[index];
                         final isLiked = feedState.likedEntryIds.contains(entry.id) || entry.isLiked;
-                        return Padding(
+                        return RepaintBoundary(
                           key: ValueKey(entry.id),
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: WHFeedCard(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: WHFeedCard(
                             entry: entry,
                             isLiked: isLiked,
                             isOwnEntry: currentUser?.id == entry.userId,
@@ -527,7 +538,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen>
                               extra: entry,
                             ),
                           ),
-                        );
+                        ),
+                      );
                       },
                     ),
                   ),

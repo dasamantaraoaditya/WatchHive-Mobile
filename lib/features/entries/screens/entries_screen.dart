@@ -91,7 +91,23 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
           order: 'desc',
           isLoading: true,
         )) {
-    loadEntries();
+    _initEntries();
+  }
+
+  Future<void> _initEntries() async {
+    try {
+      final cached = await _repo.getCachedEntries(isWatching: isWatching);
+      if (cached.isNotEmpty && state.entries.isEmpty && mounted) {
+        state = state.copyWith(
+          entries: cached,
+          isLoading: false,
+          clearError: true,
+        );
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    await loadEntries();
   }
 
   Future<void> loadEntries({
@@ -145,7 +161,10 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
         clearError: true,
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: AppErrorHandler.toUserFriendlyMessage(e));
+      state = state.copyWith(
+        isLoading: false,
+        error: state.entries.isEmpty ? AppErrorHandler.toUserFriendlyMessage(e) : null,
+      );
     }
   }
 

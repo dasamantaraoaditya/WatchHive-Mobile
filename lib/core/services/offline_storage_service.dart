@@ -75,6 +75,8 @@ class OfflineStorageService {
   final Map<String, SyncQueueItem> _memQueue = {};
   final Map<String, Map<String, dynamic>> _memMediaDetails = {};
   final Map<String, Map<String, dynamic>> _memUserPreferences = {};
+  final Map<String, Map<String, dynamic>> _memSmartSuggest = {};
+  final Map<String, Map<String, dynamic>> _memMindLens = {};
 
   Future<Database?> _getDatabase() async {
     if (_db != null && _db!.isOpen) return _db;
@@ -84,7 +86,7 @@ class OfflineStorageService {
 
       _db = await openDatabase(
         path,
-        version: 4,
+        version: 6,
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await db.execute('''
@@ -129,6 +131,24 @@ class OfflineStorageService {
                 );
               }
             }
+          }
+          if (oldVersion < 5) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS cached_smart_suggest (
+                cacheKey TEXT PRIMARY KEY,
+                jsonData TEXT,
+                cachedAt INTEGER
+              )
+            ''');
+          }
+          if (oldVersion < 6) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS cached_mindlens (
+                cacheKey TEXT PRIMARY KEY,
+                jsonData TEXT,
+                cachedAt INTEGER
+              )
+            ''');
           }
         },
         onCreate: (db, version) async {
@@ -180,6 +200,22 @@ class OfflineStorageService {
               userId TEXT PRIMARY KEY,
               jsonData TEXT,
               updatedAt INTEGER
+            )
+          ''');
+
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS cached_smart_suggest (
+              cacheKey TEXT PRIMARY KEY,
+              jsonData TEXT,
+              cachedAt INTEGER
+            )
+          ''');
+
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS cached_mindlens (
+              cacheKey TEXT PRIMARY KEY,
+              jsonData TEXT,
+              cachedAt INTEGER
             )
           ''');
 
@@ -812,11 +848,132 @@ class OfflineStorageService {
     }
   }
 
+  Future<void> cacheSmartSuggest(String cacheKey, Map<String, dynamic> data) async {
+    _memSmartSuggest[cacheKey] = data;
+
+    final db = await _getDatabase();
+    if (db == null) return;
+
+    try {
+      await db.insert(
+        'cached_smart_suggest',
+        {
+          'cacheKey': cacheKey,
+          'jsonData': jsonEncode(data),
+          'cachedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      debugPrint('[OfflineStorageService] Error caching smart suggest: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>?> getCachedSmartSuggest(
+    String cacheKey, {
+    Duration maxAge = const Duration(hours: 12),
+  }) async {
+    final mem = _memSmartSuggest[cacheKey];
+    if (mem != null) return mem;
+
+    final db = await _getDatabase();
+    if (db == null) return null;
+
+    try {
+      final rows = await db.query(
+        'cached_smart_suggest',
+        where: 'cacheKey = ?',
+        whereArgs: [cacheKey],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+
+      final row = rows.first;
+      final cachedAtMs = row['cachedAt'] as int? ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - cachedAtMs > maxAge.inMilliseconds) {
+        return null;
+      }
+
+      final jsonStr = row['jsonData'] as String?;
+      if (jsonStr != null && jsonStr.isNotEmpty) {
+        final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+        _memSmartSuggest[cacheKey] = decoded;
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('[OfflineStorageService] Error reading cached smart suggest: $e');
+    }
+    return null;
+  }
+
+  Future<void> cacheMindLensInsights(
+    Map<String, dynamic> data, {
+    String cacheKey = 'default',
+  }) async {
+    _memMindLens[cacheKey] = data;
+
+    final db = await _getDatabase();
+    if (db == null) return;
+
+    try {
+      await db.insert(
+        'cached_mindlens',
+        {
+          'cacheKey': cacheKey,
+          'jsonData': jsonEncode(data),
+          'cachedAt': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } catch (e) {
+      debugPrint('[OfflineStorageService] Error caching mindlens insights: $e');
+    }
+  }
+
+  Future<Map<String, dynamic>?> getCachedMindLensInsights({
+    String cacheKey = 'default',
+    Duration maxAge = const Duration(hours: 24),
+  }) async {
+    final mem = _memMindLens[cacheKey];
+    if (mem != null) return mem;
+
+    final db = await _getDatabase();
+    if (db == null) return null;
+
+    try {
+      final rows = await db.query(
+        'cached_mindlens',
+        where: 'cacheKey = ?',
+        whereArgs: [cacheKey],
+        limit: 1,
+      );
+      if (rows.isEmpty) return null;
+
+      final row = rows.first;
+      final cachedAtMs = row['cachedAt'] as int? ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - cachedAtMs > maxAge.inMilliseconds) {
+        return null;
+      }
+
+      final jsonStr = row['jsonData'] as String?;
+      if (jsonStr != null && jsonStr.isNotEmpty) {
+        final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+        _memMindLens[cacheKey] = decoded;
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('[OfflineStorageService] Error reading cached mindlens insights: $e');
+    }
+    return null;
+  }
+
   Future<void> clearAllCache() async {
     _memEntries.clear();
     _memFeed.clear();
     _memWatchlist.clear();
     _memQueue.clear();
+    _memSmartSuggest.clear();
+    _memMindLens.clear();
 
     final db = await _getDatabase();
     if (db != null) {
@@ -825,6 +982,8 @@ class OfflineStorageService {
         await db.delete('cached_feed');
         await db.delete('cached_watchlist');
         await db.delete('offline_sync_queue');
+        await db.delete('cached_smart_suggest');
+        await db.delete('cached_mindlens');
       } catch (_) {}
     }
   }

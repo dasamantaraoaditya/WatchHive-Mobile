@@ -25,6 +25,10 @@ class EntriesRepository {
 
   bool _isNetworkError(dynamic e) {
     if (e is DioException) {
+      final status = e.response?.statusCode;
+      if (status != null && status >= 500) {
+        return true;
+      }
       return e.type == DioExceptionType.connectionError ||
           e.type == DioExceptionType.connectionTimeout ||
           e.type == DioExceptionType.sendTimeout ||
@@ -39,6 +43,17 @@ class EntriesRepository {
         str.contains('connection refused') ||
         str.contains('offline');
   }
+
+  Future<List<Entry>> getCachedEntries({
+    bool? isWatching,
+    String? type,
+    String? userId,
+  }) =>
+      _storage.getCachedEntries(
+        isWatching: isWatching,
+        type: type,
+        userId: userId,
+      );
 
   Future<({List<Entry> entries, Pagination pagination})> getEntries({
     String? type,

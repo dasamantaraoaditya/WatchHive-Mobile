@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,10 +37,28 @@ class _SmartSuggestHeroCardState extends ConsumerState<SmartSuggestHeroCard> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: 0);
-    // Eagerly fetch only the primary 'social' mode on cold boot.
-    // 'watchlist' and 'explore' are lazy-loaded on-demand when the user swipes or switches modes,
-    // avoiding cold-start network congestion and backend TMDb thread starvation.
-    _fetchPicksForMode('social');
+    // Hydrate 'social' mode immediately from local SWR cache (zero spinner on boot),
+    // then silently refresh from backend. 'watchlist' and 'explore' stay lazy-loaded.
+    _hydrateAndFetchMode('social');
+  }
+
+  Future<void> _hydrateAndFetchMode(String mode) async {
+    final auth = ref.read(authStateProvider).value;
+    final userId = auth?.user?.id;
+    if (userId != null && userId.isNotEmpty) {
+      try {
+        final repo = ref.read(suggestionsRepositoryProvider);
+        final cached = await repo.getCachedSmartSuggestions(userId: userId, mode: mode);
+        if (cached != null && cached.items.isNotEmpty && mounted) {
+          setState(() {
+            _itemsByMode[mode] = cached.items;
+            _currentIndexByMode[mode] = 0;
+            _isLoadingByMode[mode] = false;
+          });
+        }
+      } catch (_) {}
+    }
+    await _fetchPicksForMode(mode);
   }
 
   @override
@@ -61,9 +80,12 @@ class _SmartSuggestHeroCardState extends ConsumerState<SmartSuggestHeroCard> {
       return;
     }
 
-    setState(() {
-      _isLoadingByMode[mode] = true;
-    });
+    final hasCachedItems = (_itemsByMode[mode]?.isNotEmpty ?? false) && !regenerate;
+    if (!hasCachedItems) {
+      setState(() {
+        _isLoadingByMode[mode] = true;
+      });
+    }
 
     try {
       final repo = ref.read(suggestionsRepositoryProvider);
@@ -76,11 +98,14 @@ class _SmartSuggestHeroCardState extends ConsumerState<SmartSuggestHeroCard> {
         genres: user?.savedGenres,
         excludeIds: regenerate ? currentList.map((e) => e.tmdbId).toList() : null,
         seed: regenerate ? DateTime.now().millisecondsSinceEpoch : null,
+        cacheUserId: user?.id,
       );
       if (mounted) {
         setState(() {
-          _itemsByMode[mode] = res.items;
-          _currentIndexByMode[mode] = 0;
+          if (res.items.isNotEmpty || !hasCachedItems) {
+            _itemsByMode[mode] = res.items;
+            _currentIndexByMode[mode] = 0;
+          }
           _isLoadingByMode[mode] = false;
         });
       }
@@ -107,7 +132,7 @@ class _SmartSuggestHeroCardState extends ConsumerState<SmartSuggestHeroCard> {
     final mode = _modes[index];
     if ((_itemsByMode[mode] == null || _itemsByMode[mode]!.isEmpty) &&
         _isLoadingByMode[mode] != true) {
-      _fetchPicksForMode(mode);
+      _hydrateAndFetchMode(mode);
     }
   }
 
@@ -361,10 +386,14 @@ class _SmartSuggestHeroCardState extends ConsumerState<SmartSuggestHeroCard> {
                                 fit: StackFit.expand,
                                 children: [
                                   currentItem.posterPath != null
-                                      ? Image.network(
-                                          'https://image.tmdb.org/t/p/w342${currentItem.posterPath}',
+                                      ? CachedNetworkImage(
+                                          imageUrl: 'https://image.tmdb.org/t/p/w342${currentItem.posterPath}',
                                           fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => Container(
+                                          memCacheWidth: 200,
+                                          placeholder: (_, __) => Container(
+                                            color: Colors.grey.shade900,
+                                          ),
+                                          errorWidget: (_, __, ___) => Container(
                                             color: Colors.grey.shade900,
                                             child: const Icon(
                                               Icons.movie,
