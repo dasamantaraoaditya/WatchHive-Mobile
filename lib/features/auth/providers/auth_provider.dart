@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/auth/auth_manager.dart';
 import '../../../core/notifications/push_notification_service.dart';
+import '../../../core/services/offline_storage_service.dart';
 import '../../../shared/models/user.dart';
 import '../../notifications/repositories/push_repository.dart';
 import '../../profile/repositories/user_repository.dart';
@@ -300,6 +301,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       } catch (_) {}
     }
     await ref.read(authRepositoryProvider).logout();
+    await ref.read(offlineStorageServiceProvider).clearAllCache();
     state = const AsyncData(AuthState(isAuthenticated: false));
   }
 
@@ -312,6 +314,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     }
     await ref.read(userRepositoryProvider).deleteAccount();
     await ref.read(authManagerProvider).logout();
+    await ref.read(offlineStorageServiceProvider).clearAllCache();
     state = const AsyncData(AuthState(isAuthenticated: false));
   }
 
