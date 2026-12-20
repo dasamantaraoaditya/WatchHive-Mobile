@@ -55,6 +55,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
   bool _isDiscoveryLoading = true;
   bool _isSuggestedUsersLoading = true;
   String _query = '';
+  int _searchRequestId = 0;
 
   @override
   void initState() {
@@ -198,7 +199,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
     _debounceTimer?.cancel();
 
-    if (query.trim().length < 2) {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      _searchRequestId++;
       setState(() {
         _mediaResults = [];
         _userResults = [];
@@ -210,13 +213,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
 
     setState(() => _isSearching = true);
 
-    _debounceTimer = Timer(const Duration(seconds: 2), () {
-      _executeSearch(query.trim());
+    _debounceTimer = Timer(const Duration(milliseconds: 400), () {
+      _executeSearch(trimmed);
     });
   }
 
   Future<void> _executeSearch(String trimmedQuery) async {
     if (!mounted) return;
+    final requestId = ++_searchRequestId;
     setState(() => _isSearching = true);
     try {
       final repo = ref.read(searchRepositoryProvider);
@@ -224,18 +228,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         repo.searchMediaSmart(trimmedQuery),
         repo.searchUsers(trimmedQuery),
       ]);
-      if (mounted) {
-        final smartMedia = futures[0] as SmartMediaSearchResult;
-        setState(() {
-          _mediaResults = smartMedia.results;
-          _smartCorrectedQuery =
-              smartMedia.isSmartCorrected ? smartMedia.correctedQuery : null;
-          _userResults = futures[1] as List<User>;
-          _isSearching = false;
-        });
-      }
+      if (!mounted || requestId != _searchRequestId) return;
+      final smartMedia = futures[0] as SmartMediaSearchResult;
+      setState(() {
+        _mediaResults = smartMedia.results;
+        _smartCorrectedQuery =
+            smartMedia.isSmartCorrected ? smartMedia.correctedQuery : null;
+        _userResults = futures[1] as List<User>;
+        _isSearching = false;
+      });
     } catch (_) {
-      if (mounted) setState(() => _isSearching = false);
+      if (!mounted || requestId != _searchRequestId) return;
+      setState(() {
+        _mediaResults = [];
+        _smartCorrectedQuery = null;
+        _userResults = [];
+        _isSearching = false;
+      });
     }
   }
 
