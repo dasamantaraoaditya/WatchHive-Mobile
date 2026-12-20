@@ -148,6 +148,9 @@ jobs:
           if [ -n "$IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
             python3 -c "import os, base64; raw=os.environ['IOS_GOOGLE_SERVICE_INFO_PLIST_BASE64'].strip(); open('ios/Runner/GoogleService-Info.plist', 'wb').write(base64.b64decode(raw))"
             echo "GoogleService-Info.plist decoded successfully from secret."
+          elif [ -f "ios/Runner/GoogleService-Info.plist.example" ] && [ ! -f "ios/Runner/GoogleService-Info.plist" ]; then
+            cp ios/Runner/GoogleService-Info.plist.example ios/Runner/GoogleService-Info.plist
+            echo "Using GoogleService-Info.plist.example fallback template."
           elif [ -f "ios/Runner/GoogleService-Info.plist" ]; then
             echo "Using existing ios/Runner/GoogleService-Info.plist."
           fi
