@@ -325,7 +325,32 @@ class OfflineStorageService {
     }
   }
 
-  Future<List<Entry>> getCachedEntries({bool? isWatching, String? type, String? userId}) async {
+  Future<void> purgeForeignCachedEntries(String currentUserId) async {
+    if (currentUserId.isEmpty) return;
+    _memEntries.removeWhere(
+      (_, e) => e.userId != currentUserId && e.userId != 'me' && !e.isPendingSync,
+    );
+
+    final db = await _getDatabase();
+    if (db == null) return;
+
+    try {
+      await db.delete(
+        'cached_entries',
+        where: 'userId != ? AND userId != ? AND isPendingSync = 0',
+        whereArgs: [currentUserId, 'me'],
+      );
+    } catch (e) {
+      debugPrint('[OfflineStorageService] Error purging foreign cached entries: $e');
+    }
+  }
+
+  Future<List<Entry>> getCachedEntries({
+    bool? isWatching,
+    String? type,
+    String? userId,
+    List<String>? userIds,
+  }) async {
     final db = await _getDatabase();
     if (db == null) {
       var list = _memEntries.values.toList();
@@ -337,6 +362,8 @@ class OfflineStorageService {
       }
       if (userId != null && userId.isNotEmpty) {
         list = list.where((e) => e.userId == userId).toList();
+      } else if (userIds != null && userIds.isNotEmpty) {
+        list = list.where((e) => userIds.contains(e.userId)).toList();
       }
       list.sort((a, b) => b.effectiveLoggedAt.compareTo(a.effectiveLoggedAt));
       return list;
@@ -357,6 +384,10 @@ class OfflineStorageService {
       if (userId != null && userId.isNotEmpty) {
         whereClauses.add('userId = ?');
         whereArgs.add(userId);
+      } else if (userIds != null && userIds.isNotEmpty) {
+        final placeholders = List.filled(userIds.length, '?').join(', ');
+        whereClauses.add('userId IN ($placeholders)');
+        whereArgs.addAll(userIds);
       }
 
       final results = await db.query(

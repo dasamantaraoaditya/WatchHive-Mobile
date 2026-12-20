@@ -76,16 +76,27 @@ class EntriesState {
 
 final entriesProvider =
     StateNotifierProvider.family<EntriesNotifier, EntriesState, bool>((ref, isWatching) {
-  return EntriesNotifier(ref.read(entriesRepositoryProvider), isWatching: isWatching);
+  final currentUserId = ref.watch(
+    authStateProvider.select((s) => s.valueOrNull?.user?.id),
+  );
+  return EntriesNotifier(
+    ref.read(entriesRepositoryProvider),
+    isWatching: isWatching,
+    currentUserId: currentUserId,
+  );
 });
 
 class EntriesNotifier extends StateNotifier<EntriesState> {
   final EntriesRepository _repo;
   final bool isWatching;
+  final String? currentUserId;
   static const _pageSize = 20;
 
-  EntriesNotifier(this._repo, {required this.isWatching})
-      : super(EntriesState(
+  EntriesNotifier(
+    this._repo, {
+    required this.isWatching,
+    this.currentUserId,
+  }) : super(EntriesState(
           isWatching: isWatching,
           sortBy: 'loggedAt',
           order: 'desc',
@@ -96,7 +107,12 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
 
   Future<void> _initEntries() async {
     try {
-      final cached = await _repo.getCachedEntries(isWatching: isWatching);
+      final cached = await _repo.getCachedEntries(
+        isWatching: isWatching,
+        userIds: (currentUserId != null && currentUserId!.isNotEmpty)
+            ? [currentUserId!, 'me']
+            : null,
+      );
       if (cached.isNotEmpty && state.entries.isEmpty && mounted) {
         state = state.copyWith(
           entries: cached,

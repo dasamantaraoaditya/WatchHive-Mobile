@@ -4,14 +4,19 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/services/connectivity_service.dart';
 import '../../../core/services/offline_storage_service.dart';
+import '../../auth/providers/auth_provider.dart';
 import '../../../shared/models/entry.dart';
 import '../../../shared/models/models.dart';
 
 final entriesRepositoryProvider = Provider<EntriesRepository>((ref) {
+  final currentUserId = ref.watch(
+    authStateProvider.select((s) => s.valueOrNull?.user?.id),
+  );
   return EntriesRepository(
     ref.read(apiClientProvider),
     ref.read(offlineStorageServiceProvider),
     ref.read(connectivityServiceProvider.notifier),
+    currentUserId,
   );
 });
 
@@ -19,9 +24,19 @@ class EntriesRepository {
   final ApiClient _api;
   final OfflineStorageService _storage;
   final ConnectivityNotifier? _connectivity;
+  final String? _currentUserId;
 
-  EntriesRepository(this._api, [OfflineStorageService? storage, this._connectivity])
-      : _storage = storage ?? OfflineStorageService();
+  EntriesRepository(
+    this._api, [
+    OfflineStorageService? storage,
+    this._connectivity,
+    this._currentUserId,
+  ]) : _storage = storage ?? OfflineStorageService();
+
+  List<String>? get _ownUserIds =>
+      (_currentUserId != null && _currentUserId.isNotEmpty)
+          ? [_currentUserId, 'me']
+          : null;
 
   bool _isNetworkError(dynamic e) {
     if (e is DioException) {
@@ -48,11 +63,13 @@ class EntriesRepository {
     bool? isWatching,
     String? type,
     String? userId,
+    List<String>? userIds,
   }) =>
       _storage.getCachedEntries(
         isWatching: isWatching,
         type: type,
         userId: userId,
+        userIds: userIds ?? (userId == null ? _ownUserIds : null),
       );
 
   Future<({List<Entry> entries, Pagination pagination})> getEntries({
@@ -86,8 +103,18 @@ class EntriesRepository {
           .map((e) => Entry.fromJson(e as Map<String, dynamic>))
           .toList();
 
-      if (offset == 0 && search == null) {
+      final isOwnEntriesQuery = userId == null ||
+          (_currentUserId != null &&
+              _currentUserId.isNotEmpty &&
+              userId == _currentUserId);
+      if (offset == 0 && search == null && isOwnEntriesQuery) {
         _storage.cacheEntries(parsedEntries, isWatching: isWatching);
+        final ownerId = (_currentUserId != null && _currentUserId.isNotEmpty)
+            ? _currentUserId
+            : (parsedEntries.isNotEmpty ? parsedEntries.first.userId : null);
+        if (ownerId != null && ownerId.isNotEmpty && ownerId != 'me') {
+          _storage.purgeForeignCachedEntries(ownerId);
+        }
       }
 
       return (
@@ -101,6 +128,7 @@ class EntriesRepository {
           isWatching: isWatching,
           type: type,
           userId: userId,
+          userIds: userId == null ? _ownUserIds : null,
         );
 
         if (cached.isNotEmpty) {
@@ -333,7 +361,11 @@ class EntriesRepository {
       final body = response.data as Map<String, dynamic>;
       final entryData = body.containsKey('entry') ? body['entry'] : body;
       final entry = Entry.fromJson(entryData as Map<String, dynamic>);
-      await _storage.insertOrUpdateCachedEntry(entry);
+      if (_currentUserId == null ||
+          _currentUserId.isEmpty ||
+          entry.userId == _currentUserId) {
+        await _storage.insertOrUpdateCachedEntry(entry);
+      }
       return entry;
     } catch (e) {
       final cached = await _storage.getCachedEntries();
@@ -415,7 +447,10 @@ class EntriesRepository {
       );
     } catch (e) {
       try {
-        final cached = await _storage.getCachedEntries(isWatching: false);
+        final cached = await _storage.getCachedEntries(
+          isWatching: false,
+          userIds: _ownUserIds,
+        );
         final match = cached.where((e) => e.tmdbId == tmdbId && !e.isWatching).toList();
         if (match.isNotEmpty) {
           return (
