@@ -187,6 +187,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
 
   List<MediaResult> _searchResults = [];
   bool _isSearching = false;
+  int _mediaSearchRequestId = 0;
   bool _showMediaPicker = false;
   MediaResult? _selectedMedia;
   Map<String, dynamic>? _mediaDetails;
@@ -682,25 +683,33 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   }
 
   Future<void> _searchMedia(String query) async {
-    if (query.length < 2) {
-      setState(() {
-        _searchResults = [];
-        _showMediaPicker = false;
-      });
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      _mediaSearchRequestId++;
+      if (mounted) {
+        setState(() {
+          _searchResults = [];
+          _showMediaPicker = false;
+          _isSearching = false;
+        });
+      }
       return;
     }
+    final requestId = ++_mediaSearchRequestId;
     setState(() {
       _isSearching = true;
       _showMediaPicker = true;
     });
     try {
-      final results = await ref.read(searchRepositoryProvider).searchMedia(query);
+      final results = await ref.read(searchRepositoryProvider).searchMedia(trimmed);
+      if (!mounted || requestId != _mediaSearchRequestId) return;
       if (results.isNotEmpty) {
-        setState(() => _searchResults = results.take(6).toList());
+        setState(() => _searchResults = results.take(8).toList());
       } else {
         // Online search returned nothing; check local cache
-        final local = await ref.read(offlineStorageServiceProvider).searchLocalMedia(query);
-        if (mounted && local.isNotEmpty) {
+        final local = await ref.read(offlineStorageServiceProvider).searchLocalMedia(trimmed);
+        if (!mounted || requestId != _mediaSearchRequestId) return;
+        if (local.isNotEmpty) {
           final mapped = local.map((l) => MediaResult(
             id: l['id'] as int,
             title: l['title'] as String,
@@ -708,7 +717,7 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             posterPath: l['posterPath'] as String?,
             releaseDate: l['year'] as String?,
           )).toList();
-          setState(() => _searchResults = mapped.take(6).toList());
+          setState(() => _searchResults = mapped.take(8).toList());
         } else {
           setState(() => _searchResults = []);
         }
@@ -716,8 +725,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
     } catch (_) {
       // Network failed or offline: fall back to local media cache
       try {
-        final local = await ref.read(offlineStorageServiceProvider).searchLocalMedia(query);
-        if (mounted && local.isNotEmpty) {
+        final local = await ref.read(offlineStorageServiceProvider).searchLocalMedia(trimmed);
+        if (!mounted || requestId != _mediaSearchRequestId) return;
+        if (local.isNotEmpty) {
           final mapped = local.map((l) => MediaResult(
             id: l['id'] as int,
             title: l['title'] as String,
@@ -725,11 +735,19 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
             posterPath: l['posterPath'] as String?,
             releaseDate: l['year'] as String?,
           )).toList();
-          setState(() => _searchResults = mapped.take(6).toList());
+          setState(() => _searchResults = mapped.take(8).toList());
+        } else {
+          setState(() => _searchResults = []);
         }
-      } catch (_) {}
+      } catch (_) {
+        if (mounted && requestId == _mediaSearchRequestId) {
+          setState(() => _searchResults = []);
+        }
+      }
     } finally {
-      if (mounted) setState(() => _isSearching = false);
+      if (mounted && requestId == _mediaSearchRequestId) {
+        setState(() => _isSearching = false);
+      }
     }
   }
 
@@ -1657,7 +1675,21 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                   },
                                   onChanged: (val) {
                                     _mediaDebounce?.cancel();
-                                    _mediaDebounce = Timer(const Duration(milliseconds: 250), () => _searchMedia(val));
+                                    if (val.trim().length < 2) {
+                                      _mediaSearchRequestId++;
+                                      setState(() {
+                                        _searchResults.clear();
+                                        _showMediaPicker = false;
+                                        _isSearching = false;
+                                      });
+                                      return;
+                                    }
+                                    setState(() {});
+                                    _mediaDebounce = Timer(const Duration(milliseconds: 300), () => _searchMedia(val));
+                                  },
+                                  onSubmitted: (val) {
+                                    _mediaDebounce?.cancel();
+                                    _searchMedia(val);
                                   },
                                   decoration: InputDecoration(
                                     hintText: 'Search title (e.g. Inception, Dune, Succession)…',
@@ -1668,11 +1700,16 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                         : _searchController.text.isNotEmpty
                                             ? IconButton(
                                                 icon: const Icon(Icons.clear_rounded, size: 18, color: AppColors.textMuted),
-                                                onPressed: () => setState(() {
-                                                  _searchController.clear();
-                                                  _searchResults.clear();
-                                                  _showMediaPicker = false;
-                                                }),
+                                                onPressed: () {
+                                                  _mediaDebounce?.cancel();
+                                                  _mediaSearchRequestId++;
+                                                  setState(() {
+                                                    _searchController.clear();
+                                                    _searchResults.clear();
+                                                    _showMediaPicker = false;
+                                                    _isSearching = false;
+                                                  });
+                                                },
                                               )
                                             : null,
                                     border: InputBorder.none,

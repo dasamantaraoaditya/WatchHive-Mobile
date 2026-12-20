@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1000,25 +1001,55 @@ class _SearchAddModalState extends ConsumerState<_SearchAddModal> {
   List<MediaResult> _results = [];
   bool _isSearching = false;
   int? _addingTmdbId;
+  Timer? _debounceTimer;
+  int _searchRequestId = 0;
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _search(String q) async {
-    if (q.trim().length < 2) {
-      setState(() => _results = []);
+  void _onSearchChanged(String q) {
+    _debounceTimer?.cancel();
+    final trimmed = q.trim();
+    if (trimmed.length < 2) {
+      _searchRequestId++;
+      setState(() {
+        _results = [];
+        _isSearching = false;
+      });
       return;
     }
+    _debounceTimer = Timer(const Duration(milliseconds: 350), () => _search(trimmed));
+  }
+
+  Future<void> _search(String q) async {
+    final trimmed = q.trim();
+    if (trimmed.length < 2) {
+      _searchRequestId++;
+      setState(() {
+        _results = [];
+        _isSearching = false;
+      });
+      return;
+    }
+    final requestId = ++_searchRequestId;
     setState(() => _isSearching = true);
     try {
-      final results = await ref.read(searchRepositoryProvider).searchMedia(q.trim());
-      if (mounted) setState(() => _results = results.take(8).toList());
+      final results = await ref.read(searchRepositoryProvider).searchMedia(trimmed);
+      if (mounted && requestId == _searchRequestId) {
+        setState(() => _results = results.take(8).toList());
+      }
     } catch (_) {
+      if (mounted && requestId == _searchRequestId) {
+        setState(() => _results = []);
+      }
     } finally {
-      if (mounted) setState(() => _isSearching = false);
+      if (mounted && requestId == _searchRequestId) {
+        setState(() => _isSearching = false);
+      }
     }
   }
 
@@ -1085,8 +1116,13 @@ class _SearchAddModalState extends ConsumerState<_SearchAddModal> {
             child: TextField(
               controller: _searchController,
               autofocus: true,
+              textInputAction: TextInputAction.search,
               style: const TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.textPrimary),
-              onChanged: _search,
+              onChanged: _onSearchChanged,
+              onSubmitted: (val) {
+                _debounceTimer?.cancel();
+                _search(val);
+              },
               decoration: InputDecoration(
                 hintText: 'Search movie or TV show title…',
                 hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),

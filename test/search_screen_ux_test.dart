@@ -95,6 +95,22 @@ class FakeSearchRepository implements SearchRepository {
   Future<void> clearRecentSearches() async {}
 }
 
+class _OutOfOrderSearchRepository extends FakeSearchRepository {
+  @override
+  Future<List<MediaResult>> searchMedia(String query, {String? type}) async {
+    if (query == 'dasa') {
+      await Future.delayed(const Duration(milliseconds: 200));
+      return const [
+        MediaResult(id: 1, title: 'Stale Movie', mediaType: 'movie'),
+      ];
+    }
+    await Future.delayed(const Duration(milliseconds: 50));
+    return const [
+      MediaResult(id: 2, title: 'Dasavathaaram', mediaType: 'movie'),
+    ];
+  }
+}
+
 void main() {
   group('SearchScreen UX & Debounce Tests', () {
     late FakeSearchRepository fakeRepo;
@@ -137,7 +153,7 @@ void main() {
           lessThan(200)); // Located near the top below AppBar
     });
 
-    testWidgets('debounces search by 2 seconds and retains focus across typing',
+    testWidgets('debounces search by 400ms and retains focus across typing',
         (tester) async {
       await tester.pumpWidget(
         ProviderScope(
@@ -165,24 +181,24 @@ void main() {
       final focusNode = tester.widget<TextField>(textFieldFinder).focusNode;
       expect(focusNode?.hasFocus, isTrue);
 
-      // Advance by 1 second - still should not have fired
-      await tester.pump(const Duration(seconds: 1));
+      // Advance by 200ms - still should not have fired
+      await tester.pump(const Duration(milliseconds: 200));
       expect(fakeRepo.searchMediaCalls, 0);
       expect(focusNode?.hasFocus, isTrue);
 
-      // Continue typing more letters before 2s - timer resets
+      // Continue typing more letters before 400ms - timer resets
       await tester.enterText(textFieldFinder, 'Dune');
       await tester.pump();
       expect(fakeRepo.searchMediaCalls, 0);
       expect(focusNode?.hasFocus, isTrue);
 
-      // Advance by 1.5 seconds - still pending
-      await tester.pump(const Duration(milliseconds: 1500));
+      // Advance by 300ms - still pending
+      await tester.pump(const Duration(milliseconds: 300));
       expect(fakeRepo.searchMediaCalls, 0);
       expect(focusNode?.hasFocus, isTrue);
 
-      // Advance to full 2 seconds since last keystroke - should fire!
-      await tester.pump(const Duration(milliseconds: 600));
+      // Advance past 400ms since last keystroke - should fire!
+      await tester.pump(const Duration(milliseconds: 150));
       expect(fakeRepo.searchMediaCalls, 1);
       expect(fakeRepo.lastQuery, 'Dune');
       expect(focusNode?.hasFocus, isTrue);
@@ -194,6 +210,44 @@ void main() {
       // Verify results are visible and focus is STILL preserved!
       expect(find.text('Dune: Part Two'), findsOneWidget);
       expect(focusNode?.hasFocus, isTrue);
+    });
+
+    testWidgets('ignores stale out-of-order search responses', (tester) async {
+      final delayedRepo = _OutOfOrderSearchRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(delayedRepo),
+          ],
+          child: const MaterialApp(
+            home: SearchScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final textFieldFinder = find.byType(TextField);
+
+      // Query 1: "dasa" submitted immediately
+      await tester.enterText(textFieldFinder, 'dasa');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      // Query 2: "dasavatara" submitted immediately while Query 1 is still in flight
+      await tester.enterText(textFieldFinder, 'dasavatara');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      // Query 2 resolves first
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(find.text('Dasavathaaram'), findsOneWidget);
+
+      // Query 1 resolves later (stale!)
+      await tester.pump(const Duration(milliseconds: 200));
+      // Stale result must NOT overwrite the newer result
+      expect(find.text('Dasavathaaram'), findsOneWidget);
+      expect(find.text('Stale Movie'), findsNothing);
     });
 
     testWidgets(
@@ -221,6 +275,41 @@ void main() {
       // Should have triggered immediately on submitted
       expect(fakeRepo.searchMediaCalls, 1);
       expect(fakeRepo.lastQuery, 'Interstellar');
+    });
+
+    testWidgets(
+        'trims query and ignores in-flight results when cleared below 2 chars',
+        (tester) async {
+      final delayedRepo = _OutOfOrderSearchRepository();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            searchRepositoryProvider.overrideWithValue(delayedRepo),
+          ],
+          child: const MaterialApp(
+            home: SearchScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      final textFieldFinder = find.byType(TextField);
+
+      // Submit a query with surrounding whitespace; should trim and search 'dasa'
+      await tester.enterText(textFieldFinder, '  dasa  ');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      // Before 'dasa' resolves, user clears input to a single space / 1 char
+      await tester.enterText(textFieldFinder, ' d ');
+      await tester.pump();
+
+      // Wait past the 200ms delay of 'dasa'
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // In-flight 'dasa' result must NOT appear
+      expect(find.text('Stale Movie'), findsNothing);
     });
   });
 }
