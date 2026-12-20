@@ -39,6 +39,7 @@ class _QuickCurrentlyWatchingSheetState extends ConsumerState<QuickCurrentlyWatc
   bool _isSubmitting = false;
   int? _submittingMediaId;
   Timer? _debounceTimer;
+  int _searchRequestId = 0;
 
   @override
   void dispose() {
@@ -51,6 +52,7 @@ class _QuickCurrentlyWatchingSheetState extends ConsumerState<QuickCurrentlyWatc
     _debounceTimer?.cancel();
     final q = query.trim();
     if (q.length < 2) {
+      _searchRequestId++;
       setState(() {
         _searchResults = [];
         _isSearching = false;
@@ -58,21 +60,28 @@ class _QuickCurrentlyWatchingSheetState extends ConsumerState<QuickCurrentlyWatc
       return;
     }
 
+    setState(() => _isSearching = true);
     _debounceTimer = Timer(const Duration(milliseconds: 350), () => _performSearch(q));
   }
 
   Future<void> _performSearch(String query) async {
+    final requestId = ++_searchRequestId;
     setState(() => _isSearching = true);
     try {
       final results = await ref.read(searchRepositoryProvider).searchMedia(query);
-      if (mounted) {
+      if (mounted && requestId == _searchRequestId) {
         setState(() {
           _searchResults = results.take(10).toList();
           _isSearching = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _isSearching = false);
+      if (mounted && requestId == _searchRequestId) {
+        setState(() {
+          _searchResults = [];
+          _isSearching = false;
+        });
+      }
     }
   }
 
@@ -291,7 +300,7 @@ class _QuickCurrentlyWatchingSheetState extends ConsumerState<QuickCurrentlyWatc
   }
 
   Widget _buildResultsView() {
-    if (_searchController.text.trim().isEmpty) {
+    if (_searchController.text.trim().length < 2) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),

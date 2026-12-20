@@ -70,6 +70,7 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
   bool _isSearchingMedia = false;
   bool _showMediaResults = false;
   Timer? _debounce;
+  int _mediaSearchRequestId = 0;
   final _movieSearchController = TextEditingController();
 
   String _friendSearchQuery = '';
@@ -257,7 +258,9 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
 
   void _onSearchChanged(String query) {
     _debounce?.cancel();
-    if (query.trim().isEmpty) {
+    final trimmed = query.trim();
+    if (trimmed.length < 2) {
+      _mediaSearchRequestId++;
       setState(() {
         _searchResults = [];
         _isSearchingMedia = false;
@@ -267,20 +270,27 @@ class _SuggestMovieModalState extends ConsumerState<SuggestMovieModal> {
     }
 
     _debounce = Timer(const Duration(milliseconds: 350), () async {
+      if (!mounted) return;
+      final requestId = ++_mediaSearchRequestId;
       setState(() {
         _isSearchingMedia = true;
         _showMediaResults = true;
       });
       try {
-        final results = await ref.read(searchRepositoryProvider).searchMedia(query.trim());
-        if (mounted) {
+        final results = await ref.read(searchRepositoryProvider).searchMedia(trimmed);
+        if (mounted && requestId == _mediaSearchRequestId) {
           setState(() {
             _searchResults = results;
             _isSearchingMedia = false;
           });
         }
       } catch (_) {
-        if (mounted) setState(() => _isSearchingMedia = false);
+        if (mounted && requestId == _mediaSearchRequestId) {
+          setState(() {
+            _searchResults = [];
+            _isSearchingMedia = false;
+          });
+        }
       }
     });
   }
