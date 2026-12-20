@@ -13,6 +13,110 @@ class SmartSearchEngine {
   final Set<String> _dynamicTitles = {};
 
   /// Pre-seeded dictionary of globally iconic and searched movies, TV shows, anime, and franchises.
+  static const Set<String> _domainStopwords = {
+    'movie',
+    'movies',
+    'film',
+    'films',
+    'series',
+    'show',
+    'shows',
+    'tv',
+    'hd',
+    'trailer',
+    'cast',
+    'full',
+    'watch',
+    'online',
+  };
+
+  /// Normalizes diacritics, middle dots, punctuation, and whitespace.
+  static String normalizeText(String input) {
+    const accents = {
+      'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a',
+      'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e',
+      'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i',
+      'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o',
+      'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u',
+      'ñ': 'n', 'ç': 'c',
+    };
+    final lower = input.toLowerCase();
+    final buffer = StringBuffer();
+    for (int i = 0; i < lower.length; i++) {
+      final ch = lower[i];
+      buffer.write(accents[ch] ?? ch);
+    }
+    return buffer
+        .toString()
+        .replaceAll(RegExp(r"[·•\-:'\u0022.,!?&]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  /// Compact normalization removing spaces as well (e.g. "WALL·E" / "WALL-E" -> "walle").
+  static String normalizeCompact(String input) {
+    return normalizeText(input).replaceAll(' ', '');
+  }
+
+  /// Strips trailing/intent domain words (e.g. "walle movie" -> "walle").
+  static String stripDomainSuffixes(String input) {
+    final tokens = input
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (tokens.length <= 1) return input.trim();
+    final filtered = tokens
+        .where((t) => !_domainStopwords.contains(t.toLowerCase()))
+        .toList();
+    return filtered.isNotEmpty ? filtered.join(' ') : input.trim();
+  }
+
+  /// Scales max allowed edit distance by token length:
+  /// 0 for <= 3 chars, 1 for 4-6 chars, 2 for 7+ chars.
+  static int maxEditDistanceForLength(int length) {
+    if (length <= 3) return 0;
+    if (length <= 6) return 1;
+    return 2;
+  }
+
+  /// Standard American Soundex encoding for phonetic matching.
+  static String soundex(String word) {
+    String clean = normalizeText(word).replaceAll(RegExp(r'[^a-z]'), '');
+    if (clean.isEmpty) return '';
+
+    if (clean.startsWith('kn') || clean.startsWith('wr') || clean.startsWith('ps')) {
+      clean = clean.substring(1);
+    } else if (clean.startsWith('ph')) {
+      clean = 'f${clean.substring(2)}';
+    }
+
+    const map = {
+      'b': '1', 'f': '1', 'p': '1', 'v': '1',
+      'c': '2', 'g': '2', 'j': '2', 'k': '2', 'q': '2', 's': '2', 'x': '2', 'z': '2',
+      'd': '3', 't': '3',
+      'l': '4',
+      'm': '5', 'n': '5',
+      'r': '6',
+    };
+
+    final buffer = StringBuffer(clean[0].toUpperCase());
+    String prev = map[clean[0]] ?? '';
+
+    for (int i = 1; i < clean.length && buffer.length < 4; i++) {
+      final digit = map[clean[i]] ?? '';
+      if (digit.isNotEmpty && digit != prev) {
+        buffer.write(digit);
+      }
+      prev = digit;
+    }
+
+    while (buffer.length < 4) {
+      buffer.write('0');
+    }
+    return buffer.toString();
+  }
+
   static const Set<String> _seedTitles = {
     // Top Movies & Classics
     'Oppenheimer',
@@ -112,6 +216,9 @@ class SmartSearchEngine {
     'Up',
     'Ratatouille',
     'Toy Story',
+    'Tenet',
+    'Knives Out',
+    'The Sound of Music',
 
     // Top TV Shows & Series
     'Breaking Bad',
@@ -253,14 +360,12 @@ class SmartSearchEngine {
 
   /// Checks if words in query are close to any words in target.
   static double tokenSimilarity(String query, String target) {
-    final qTokens = query
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
+    final qTokens = normalizeText(query)
+        .split(' ')
         .where((t) => t.isNotEmpty)
         .toList();
-    final tTokens = target
-        .toLowerCase()
-        .split(RegExp(r'\s+'))
+    final tTokens = normalizeText(target)
+        .split(' ')
         .where((t) => t.isNotEmpty)
         .toList();
 
@@ -269,16 +374,22 @@ class SmartSearchEngine {
     double matchedScore = 0.0;
     for (final q in qTokens) {
       double bestWordMatch = 0.0;
+      final qSoundex = q.length >= 4 ? soundex(q) : '';
       for (final t in tTokens) {
         if (t == q) {
           bestWordMatch = 1.0;
           break;
         }
-        if (t.contains(q) || q.contains(t)) {
+        if (t.length >= 3 && q.length >= 3 && (t.contains(q) || q.contains(t))) {
           bestWordMatch = max(bestWordMatch, 0.85);
         } else {
-          final sim = similarity(q, t);
-          if (sim > bestWordMatch) bestWordMatch = sim;
+          final dist = damerauLevenshtein(q, t);
+          final maxAllowed = maxEditDistanceForLength(max(q.length, t.length));
+          if (dist <= maxAllowed) {
+            bestWordMatch = max(bestWordMatch, similarity(q, t));
+          } else if (qSoundex.isNotEmpty && t.length >= 4 && soundex(t) == qSoundex) {
+            bestWordMatch = max(bestWordMatch, 0.72);
+          }
         }
       }
       matchedScore += bestWordMatch;
@@ -297,8 +408,10 @@ class SmartSearchEngine {
 
   /// Finds the best matching title from the dictionary if similarity is high enough to be a typo.
   String? findBestCorrection(String rawQuery) {
-    final query = rawQuery.trim().toLowerCase();
-    if (query.length < 3) return null;
+    final stripped = stripDomainSuffixes(rawQuery);
+    final normQuery = normalizeText(stripped);
+    final compactQuery = normalizeCompact(stripped);
+    if (compactQuery.length < 3) return null;
 
     String? bestTitle;
     double highestScore = 0.0;
@@ -306,24 +419,32 @@ class SmartSearchEngine {
     final allTitles = <String>{..._seedTitles, ..._dynamicTitles};
 
     for (final candidate in allTitles) {
-      final candLower = candidate.toLowerCase();
+      final normCand = normalizeText(candidate);
+      final compactCand = normalizeCompact(candidate);
 
-      // Fast exact match (no correction needed)
-      if (candLower == query) return null;
+      // Exact match after punctuation/diacritic folding
+      if (normCand == normQuery || compactCand == compactQuery) {
+        return candidate.toLowerCase() != rawQuery.trim().toLowerCase()
+            ? candidate
+            : null;
+      }
 
-      final dist = damerauLevenshtein(query, candLower);
-      final maxLen = max(query.length, candLower.length);
+      final dist = damerauLevenshtein(compactQuery, compactCand);
+      final maxLen = max(compactQuery.length, compactCand.length);
+      final maxAllowed = maxEditDistanceForLength(maxLen);
       final score = 1.0 - (dist / maxLen);
 
       // Check token match for multi-word titles
-      final tokenScore = tokenSimilarity(query, candLower);
+      final tokenScore = tokenSimilarity(normQuery, normCand);
       final combinedScore = max(score, tokenScore * 0.95);
 
-      // Typo thresholds:
-      // - If dist <= 2 and word length >= 5, it's very likely a typo
-      // - If similarity >= 0.75, it's a strong match
-      final isHighConfidence =
-          (dist <= 2 && query.length >= 5) || combinedScore >= 0.75;
+      final soundexMatch = compactQuery.length >= 4 &&
+          compactCand.length >= 4 &&
+          soundex(compactQuery) == soundex(compactCand);
+
+      final isHighConfidence = (maxAllowed > 0 && dist <= maxAllowed) ||
+          combinedScore >= 0.78 ||
+          (soundexMatch && combinedScore >= 0.65);
 
       if (isHighConfidence && combinedScore > highestScore) {
         highestScore = combinedScore;
@@ -338,10 +459,16 @@ class SmartSearchEngine {
   List<String> generateQueryCandidates(String rawQuery) {
     final candidates = <String>[];
     final trimmed = rawQuery.trim();
-    if (trimmed.isEmpty) return candidates;
+    if (trimmed.length < 3) return candidates;
+
+    // 0. Domain-suffix stripped variant (e.g. "walle movie" -> "walle")
+    final stripped = stripDomainSuffixes(trimmed);
+    if (stripped.toLowerCase() != trimmed.toLowerCase()) {
+      candidates.add(stripped);
+    }
 
     // 1. Check for dictionary-based typo correction
-    final bestCorrection = findBestCorrection(trimmed);
+    final bestCorrection = findBestCorrection(stripped);
     if (bestCorrection != null &&
         bestCorrection.toLowerCase() != trimmed.toLowerCase()) {
       candidates.add(bestCorrection);
