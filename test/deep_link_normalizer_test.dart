@@ -51,6 +51,28 @@ void main() {
       expect(normalizeIncomingRoute(uri), equals('/profile/123'));
     });
 
+    test('Normalizes direct web movie/tv links to /details routes', () {
+      expect(
+        normalizeIncomingRoute(Uri.parse('https://www.watchershive.com/movie/550')),
+        equals('/details/movie/550'),
+      );
+      expect(
+        normalizeIncomingRoute(Uri.parse('https://watchershive.com/tv/1399?ref=share')),
+        equals('/details/tv/1399?ref=share'),
+      );
+    });
+
+    test('Normalizes web rankings and year-review universal links', () {
+      expect(
+        normalizeIncomingRoute(Uri.parse('https://www.watchershive.com/watch-hive/rankings/stack-123')),
+        equals('/rankings/stack-123'),
+      );
+      expect(
+        normalizeIncomingRoute(Uri.parse('https://www.watchershive.com/watch-hive/year-review/2026/aditya')),
+        equals('/year-review/2026/aditya'),
+      );
+    });
+
     test('Pending deep link is consumed and reset', () {
       // First ensure clean state
       consumePendingDeepLink();
