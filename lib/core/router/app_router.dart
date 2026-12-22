@@ -71,12 +71,17 @@ String? normalizeIncomingRoute(Uri uri) {
     if (host == 'profile' || host == 'user') {
       return '/profile$path$query';
     }
+    if (host == 'privacy') {
+      return '/privacy-policy$query';
+    }
     if (host == 'feed' ||
         host == 'entries' ||
         host == 'search' ||
         host == 'notifications' ||
         host == 'rankings' ||
         host == 'year-review' ||
+        host == 'support' ||
+        host == 'privacy-policy' ||
         host == 'forgot-password' ||
         host == 'reset-password' ||
         host == 'verify-email') {
@@ -92,6 +97,11 @@ String? normalizeIncomingRoute(Uri uri) {
   // 3. Map /user/:id -> /profile/:id
   if (path.startsWith('/user/')) {
     path = path.replaceFirst('/user/', '/profile/');
+  }
+
+  // 3b. Map direct /movie/:id or /tv/:id -> /details/:mediaType/:id
+  if (RegExp(r'^/(movie|tv)/[^/]+').hasMatch(path)) {
+    path = '/details$path';
   }
 
   // 4. Return normalized path if valid or recognized
