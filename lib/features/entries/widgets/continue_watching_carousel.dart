@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/playback_time.dart';
 import '../../../shared/models/episode_progress.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../../search/repositories/search_repository.dart';
@@ -12,6 +13,7 @@ import '../../feed/screens/feed_screen.dart';
 import '../repositories/episode_repository.dart';
 import '../screens/entries_screen.dart';
 import '../providers/continue_watching_provider.dart';
+import 'playback_progress_sheet.dart';
 
 class ContinueWatchingCarousel extends ConsumerStatefulWidget {
   final VoidCallback? onProgressUpdated;
@@ -27,6 +29,47 @@ class ContinueWatchingCarousel extends ConsumerStatefulWidget {
 
 class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarousel> {
   int? _updatingTmdbId;
+
+  Future<void> _openBookmarkSheet(ContinueWatchingItem item) async {
+    final targetSeason =
+        item.pausedSeason ?? item.nextEpisodeUp?.seasonNumber ?? item.currentSeason;
+    final targetEpisode =
+        item.pausedEpisode ?? item.nextEpisodeUp?.episodeNumber ?? item.currentEpisode;
+    final initialSeconds = (item.pausedAtSeconds != null &&
+            item.pausedAtSeconds! > 0 &&
+            (item.pausedSeason == null ||
+                (item.pausedSeason == targetSeason && item.pausedEpisode == targetEpisode)))
+        ? item.pausedAtSeconds
+        : null;
+
+    await showPlaybackProgressSheet(
+      context: context,
+      title: item.title,
+      subtitle: 'S$targetSeason • E$targetEpisode',
+      initialSeconds: initialSeconds,
+      totalRuntimeSeconds: item.totalRuntimeSeconds,
+      onSave: (progressSeconds) async {
+        final res = await ref.read(episodeRepositoryProvider).saveEpisodeBookmark(
+              tmdbId: item.tmdbId,
+              seasonNumber: targetSeason,
+              episodeNumber: targetEpisode,
+              progressSeconds: progressSeconds,
+              title: item.title,
+              posterPath: item.posterPath,
+            );
+        if (!mounted) return;
+        ref.read(continueWatchingProvider.notifier).updateBookmark(
+              tmdbId: item.tmdbId,
+              pausedAtSeconds: res.pausedAtSeconds,
+              totalRuntimeSeconds: res.totalRuntimeSeconds,
+              pausedSeason: res.pausedSeason,
+              pausedEpisode: res.pausedEpisode,
+            );
+        ref.read(entriesProvider(true).notifier).refresh();
+        widget.onProgressUpdated?.call();
+      },
+    );
+  }
 
   Future<void> _quickMarkNext(ContinueWatchingItem item) async {
     if (item.nextEpisodeUp == null || _updatingTmdbId == item.tmdbId) return;
@@ -166,7 +209,7 @@ class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarou
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 135,
+            height: 146,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -240,6 +283,35 @@ class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarou
                                           ),
                                         ),
                                       ],
+                                      if (item.pausedAtSeconds != null && item.pausedAtSeconds! > 0) ...[
+                                        const SizedBox(width: 5),
+                                        GestureDetector(
+                                          onTap: () => _openBookmarkSheet(item),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.primary,
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(Icons.timer_outlined, size: 10, color: Colors.black),
+                                                const SizedBox(width: 2),
+                                                Text(
+                                                  formatPlaybackTimestamp(item.pausedAtSeconds),
+                                                  style: const TextStyle(
+                                                    fontFamily: 'Inter',
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: Colors.black,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                   const SizedBox(height: 6),
@@ -253,6 +325,18 @@ class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarou
                                       minHeight: 4,
                                     ),
                                   ),
+                                  if (computePlaybackRatio(item.pausedAtSeconds, item.totalRuntimeSeconds) != null) ...[
+                                    const SizedBox(height: 3),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(3),
+                                      child: LinearProgressIndicator(
+                                        value: computePlaybackRatio(item.pausedAtSeconds, item.totalRuntimeSeconds)!,
+                                        backgroundColor: AppColors.surfaceElevated,
+                                        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primaryDark),
+                                        minHeight: 2.5,
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -283,7 +367,21 @@ class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarou
                                   ),
                                 ),
                               ),
-                              if (next != null)
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: isUpdating ? null : () => _openBookmarkSheet(item),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: const Icon(Icons.timer_outlined, size: 13, color: AppColors.textPrimary),
+                                ),
+                              ),
+                              if (next != null) ...[
+                                const SizedBox(width: 5),
                                 GestureDetector(
                                   onTap: isUpdating ? null : () => _quickMarkNext(item),
                                   child: Container(
@@ -312,6 +410,7 @@ class _ContinueWatchingCarouselState extends ConsumerState<ContinueWatchingCarou
                                           ),
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                         ),

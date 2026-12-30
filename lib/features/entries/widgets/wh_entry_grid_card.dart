@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/playback_time.dart';
 import '../../../shared/widgets/wh_alert.dart';
 import '../../search/repositories/search_repository.dart';
 import 'platform_logo_badge.dart';
@@ -37,7 +38,10 @@ class WHEntryGridCard extends ConsumerWidget {
   final bool isPendingSync;
   final int? currentSeason;
   final int? currentEpisode;
+  final int? progressSeconds;
+  final int? totalRuntimeSeconds;
   final VoidCallback onTap;
+  final VoidCallback? onUpdateProgress;
   final VoidCallback? onMoveToWatching;
   final void Function(String resolvedTitle)? onMoveToWatchingWithTitle;
   final VoidCallback? onMarkWatched;
@@ -69,7 +73,10 @@ class WHEntryGridCard extends ConsumerWidget {
     this.isPendingSync = false,
     this.currentSeason,
     this.currentEpisode,
+    this.progressSeconds,
+    this.totalRuntimeSeconds,
     required this.onTap,
+    this.onUpdateProgress,
     this.onMoveToWatching,
     this.onMoveToWatchingWithTitle,
     this.onMarkWatched,
@@ -562,6 +569,74 @@ class WHEntryGridCard extends ConsumerWidget {
                             ),
                           ),
                         ],
+                        if (mode == WHEntryCardMode.watching &&
+                            ((progressSeconds != null && progressSeconds! > 0) ||
+                                onUpdateProgress != null)) ...[
+                          const SizedBox(height: 5),
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onUpdateProgress,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                  decoration: BoxDecoration(
+                                    color: (progressSeconds != null && progressSeconds! > 0)
+                                        ? AppColors.primary
+                                        : Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(7),
+                                    border: (progressSeconds != null && progressSeconds! > 0)
+                                        ? null
+                                        : Border.all(
+                                            color: AppColors.primary.withValues(alpha: 0.55),
+                                            width: 0.8,
+                                          ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.timer_outlined,
+                                        size: 11,
+                                        color: (progressSeconds != null && progressSeconds! > 0)
+                                            ? Colors.black
+                                            : AppColors.primary,
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        (progressSeconds != null && progressSeconds! > 0)
+                                            ? 'Left at ${formatPlaybackTimestamp(progressSeconds)}'
+                                            : 'Save Time',
+                                        style: TextStyle(
+                                          fontFamily: 'Inter',
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: (progressSeconds != null && progressSeconds! > 0)
+                                              ? Colors.black
+                                              : Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (computePlaybackRatio(progressSeconds, totalRuntimeSeconds) != null) ...[
+                                  const SizedBox(height: 3),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(3),
+                                    child: LinearProgressIndicator(
+                                      value: computePlaybackRatio(progressSeconds, totalRuntimeSeconds)!,
+                                      backgroundColor: Colors.white.withValues(alpha: 0.25),
+                                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                                      minHeight: 3,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -711,6 +786,7 @@ class WHEntryGridCard extends ConsumerWidget {
 
                       // Three-Dots Context Menu Button
                       if (onSuggestionDetails != null ||
+                          onUpdateProgress != null ||
                           onMoveToWatching != null ||
                           onMoveToWatchingWithTitle != null ||
                           onMarkWatched != null ||
@@ -758,6 +834,22 @@ class WHEntryGridCard extends ConsumerWidget {
                                     Icon(Icons.check_circle_outline_rounded, size: 18, color: Colors.greenAccent),
                                     SizedBox(width: 10),
                                     Text('Mark as Watched', style: TextStyle(fontSize: 13, color: AppColors.textPrimary)),
+                                  ],
+                                ),
+                              ),
+                            if (mode == WHEntryCardMode.watching && onUpdateProgress != null)
+                              PopupMenuItem(
+                                value: 'progress',
+                                child: Row(
+                                  children: [
+                                    const Icon(Icons.timer_outlined, size: 18, color: AppColors.primaryDark),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      (progressSeconds != null && progressSeconds! > 0)
+                                          ? 'Update Left Off Time'
+                                          : 'Where I Left Off',
+                                      style: const TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -813,6 +905,7 @@ class WHEntryGridCard extends ConsumerWidget {
                                 onMarkWatched?.call();
                               }
                             }
+                            if (value == 'progress') onUpdateProgress?.call();
                             if (value == 'edit') onEdit?.call();
                             if (value == 'delete') {
                               if (onDeleteWithTitle != null) {

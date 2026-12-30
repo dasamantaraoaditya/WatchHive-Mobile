@@ -19,6 +19,7 @@ import 'entries_screen.dart';
 import '../providers/continue_watching_provider.dart';
 import '../../feed/providers/feed_provider.dart';
 import '../../../core/utils/error_handler.dart';
+import '../../../core/utils/playback_time.dart';
 import '../../profile/repositories/user_repository.dart';
 import '../../search/repositories/search_repository.dart';
 import '../widgets/platform_logo_badge.dart';
@@ -149,6 +150,9 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
   List<String> _tags = [];
   Set<int> _selectedSeasons = <int>{};
   int? get _currentSeason => _selectedSeasons.isNotEmpty ? (_selectedSeasons.toList()..sort()).last : null;
+  int _progressHours = 0;
+  int _progressMinutes = 0;
+  int _progressRemSeconds = 0;
 
   List<int> get _availableSeasons {
     if (_mediaDetails != null) {
@@ -296,6 +300,12 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           (e.isWatching && e.hasExactWatchDate ? e.watchedAt.toLocal() : null);
       _hasStartedDate = _startedAt != null;
       _hasStartedTime = _startedAt != null && (_startedAt!.hour != 0 || _startedAt!.minute != 0);
+      if (e.progressSeconds != null && e.progressSeconds! > 0) {
+        final hms = splitSecondsToHms(e.progressSeconds);
+        _progressHours = hms.hours;
+        _progressMinutes = hms.minutes;
+        _progressRemSeconds = hms.seconds;
+      }
 
       // Determine accurate watch date & time
       if (widget.prefillIsWatching == false && e.isWatching) {
@@ -1080,6 +1090,15 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           widget.editEntry?.posterPath;
       final backdrop = _mediaDetails?['backdrop_path'] as String? ??
           widget.editEntry?.backdropPath;
+      final runtimeMinutes = (_mediaDetails?['runtime'] as num?)?.toInt();
+      final totalRuntimeSeconds = (runtimeMinutes != null && runtimeMinutes > 0)
+          ? runtimeMinutes * 60
+          : widget.editEntry?.totalRuntimeSeconds;
+      final savedProgressSeconds = _isWatching
+          ? ((_progressHours > 0 || _progressMinutes > 0 || _progressRemSeconds > 0)
+              ? hmsToSeconds(_progressHours, _progressMinutes, _progressRemSeconds)
+              : null)
+          : null;
 
       final data = {
         'tmdbId': _tmdbId > 0 ? _tmdbId : (_selectedMedia?.id ?? 0),
@@ -1100,6 +1119,8 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
         if (_watchLocation.trim().isNotEmpty) 'watchLocation': _watchLocation.trim(),
         'tags': _tags.where((t) => t.trim().isNotEmpty).toList(),
         if (_isWatching) ...{
+          'progressSeconds': savedProgressSeconds,
+          if (totalRuntimeSeconds != null) 'totalRuntimeSeconds': totalRuntimeSeconds,
           'watchedAt': (_hasStartedDate && _startedAt != null)
               ? (_hasStartedTime
                   ? _startedAt!.toUtc().toIso8601String()
@@ -2572,6 +2593,8 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
                                 ),
                               ],
                               const SizedBox(height: 10),
+                              _buildInlinePlaybackProgressCard(),
+                              const SizedBox(height: 10),
                               Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
@@ -3640,6 +3663,239 @@ class _AddEntrySheetState extends ConsumerState<AddEntrySheet> {
           ),
         ),
       ),
+      ),
+    );
+  }
+
+  Widget _buildInlinePlaybackProgressCard() {
+    final totalSecs = hmsToSeconds(_progressHours, _progressMinutes, _progressRemSeconds);
+    final hasProgress = totalSecs > 0;
+    const presets = [15, 30, 45, 60];
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: hasProgress
+              ? AppColors.primary.withValues(alpha: 0.55)
+              : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.timer_outlined, size: 16, color: AppColors.textPrimary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Where You Left Off (Optional)',
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              if (hasProgress)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    formatPlaybackTimestamp(totalSecs),
+                    style: const TextStyle(
+                      fontFamily: 'Inter',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.black,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildTimeStepper(
+                  label: 'Hours',
+                  value: _progressHours,
+                  onDecrement: () => setState(() {
+                    _progressHours = _progressHours > 0 ? _progressHours - 1 : 0;
+                  }),
+                  onIncrement: () => setState(() {
+                    _progressHours = _progressHours < 23 ? _progressHours + 1 : 23;
+                  }),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildTimeStepper(
+                  label: 'Minutes',
+                  value: _progressMinutes,
+                  onDecrement: () => setState(() {
+                    if (_progressMinutes > 0) {
+                      _progressMinutes--;
+                    } else if (_progressHours > 0) {
+                      _progressHours--;
+                      _progressMinutes = 59;
+                    }
+                  }),
+                  onIncrement: () => setState(() {
+                    if (_progressMinutes < 59) {
+                      _progressMinutes++;
+                    } else if (_progressHours < 23) {
+                      _progressHours++;
+                      _progressMinutes = 0;
+                    }
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ...presets.map((mins) {
+                final presetSecs = mins * 60;
+                final isSelected = totalSecs == presetSecs;
+                return GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    final hms = splitSecondsToHms(presetSecs);
+                    setState(() {
+                      _progressHours = hms.hours;
+                      _progressMinutes = hms.minutes;
+                      _progressRemSeconds = 0;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primary : AppColors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: isSelected ? AppColors.primary : AppColors.border,
+                      ),
+                    ),
+                    child: Text(
+                      mins == 60 ? '1h' : '${mins}m',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: isSelected ? Colors.black : AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              if (hasProgress)
+                GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() {
+                      _progressHours = 0;
+                      _progressMinutes = 0;
+                      _progressRemSeconds = 0;
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Text(
+                      'Clear',
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeStepper({
+    required String label,
+    required int value,
+    required VoidCallback onDecrement,
+    required VoidCallback onIncrement,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onDecrement();
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.remove_rounded, size: 16, color: AppColors.textPrimary),
+                ),
+              ),
+              Text(
+                value.toString().padLeft(2, '0'),
+                style: const TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onIncrement();
+                },
+                borderRadius: BorderRadius.circular(6),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(Icons.add_rounded, size: 16, color: AppColors.textPrimary),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
