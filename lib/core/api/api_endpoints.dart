@@ -81,6 +81,8 @@ class ApiEndpoints {
   // Entries
   static const String entries = '/entries';
   static String entry(String id) => '/entries/$id';
+  static String entryProgress(String id) => '/entries/$id/progress';
+  static String showProgressBookmark(int tmdbId) => '/shows/$tmdbId/progress';
   static String checkEntry(int tmdbId) => '/entries/check/$tmdbId';
   static String mediaSocial(int tmdbId) => '/entries/media/$tmdbId/social';
   static const String entryStats = '/entries/stats/summary';
@@ -146,6 +148,7 @@ class ApiEndpoints {
   // Suggestions
   static const String suggestions = '/suggestions';
   static const String sentSuggestions = '/suggestions/sent';
+  static const String suggestors = '/suggestions/suggestors';
 
   // Lists (Watchlist & Rankings)
   static const String lists = '/lists';

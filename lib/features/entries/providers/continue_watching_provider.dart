@@ -67,6 +67,7 @@ class ContinueWatchingNotifier extends StateNotifier<ContinueWatchingState> {
     state = state.copyWith(
       items: state.items.map((it) {
         if (it.tmdbId == tmdbId) {
+          final clearedBookmark = it.pausedSeason == nextSeasonNumber && it.pausedEpisode == nextEpisodeNumber;
           return ContinueWatchingItem(
             entryId: it.entryId,
             tmdbId: it.tmdbId,
@@ -78,7 +79,45 @@ class ContinueWatchingNotifier extends StateNotifier<ContinueWatchingState> {
             totalEpisodesWatched: it.totalEpisodesWatched + 1,
             totalEpisodesCount: it.totalEpisodesCount,
             progressPercentage: progressPercentage,
+            pausedAtSeconds: clearedBookmark ? null : it.pausedAtSeconds,
+            totalRuntimeSeconds: it.totalRuntimeSeconds,
+            pausedSeason: clearedBookmark ? null : it.pausedSeason,
+            pausedEpisode: clearedBookmark ? null : it.pausedEpisode,
             nextEpisodeUp: nextEpisodeUp,
+            lastWatchedAt: DateTime.now(),
+          );
+        }
+        return it;
+      }).toList(),
+    );
+  }
+
+  void updateBookmark({
+    required int tmdbId,
+    int? pausedAtSeconds,
+    int? totalRuntimeSeconds,
+    int? pausedSeason,
+    int? pausedEpisode,
+  }) {
+    state = state.copyWith(
+      items: state.items.map((it) {
+        if (it.tmdbId == tmdbId) {
+          return ContinueWatchingItem(
+            entryId: it.entryId,
+            tmdbId: it.tmdbId,
+            title: it.title,
+            posterPath: it.posterPath,
+            backdropPath: it.backdropPath,
+            currentSeason: it.currentSeason,
+            currentEpisode: it.currentEpisode,
+            totalEpisodesWatched: it.totalEpisodesWatched,
+            totalEpisodesCount: it.totalEpisodesCount,
+            progressPercentage: it.progressPercentage,
+            pausedAtSeconds: pausedAtSeconds,
+            totalRuntimeSeconds: totalRuntimeSeconds ?? it.totalRuntimeSeconds,
+            pausedSeason: pausedAtSeconds != null ? pausedSeason : null,
+            pausedEpisode: pausedAtSeconds != null ? pausedEpisode : null,
+            nextEpisodeUp: it.nextEpisodeUp,
             lastWatchedAt: DateTime.now(),
           );
         }

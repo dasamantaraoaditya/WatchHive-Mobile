@@ -13,6 +13,7 @@ import '../../feed/widgets/smart_suggest_deck_sheet.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../profile/widgets/add_friends_sheet.dart';
 import '../repositories/suggestions_repository.dart';
+import '../providers/suggestors_provider.dart';
 import 'suggestion_card.dart';
 import 'smart_suggest_grid_card.dart';
 
@@ -37,6 +38,7 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
   String? _error;
   String _searchQuery = '';
   String _sortBy = 'recent-desc';
+  String? _suggestedByFilter;
 
   static const _suggestionsSortOptions = [
     WHSortOption(value: 'recent-desc', label: 'Recently Suggested'),
@@ -281,8 +283,74 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
     );
   }
 
+  List<WHSuggestorOption> _mergeSuggestors({
+    required List<WHSuggestorOption> apiSuggestors,
+    required Iterable<User> users,
+  }) {
+    final map = <String, WHSuggestorOption>{};
+    for (final s in apiSuggestors) {
+      map[s.id] = WHSuggestorOption(
+        id: s.id,
+        username: s.username,
+        displayName: s.displayName,
+        profilePictureUrl: s.profilePictureUrl,
+        count: 0,
+        totalCount: s.totalCount,
+        isFollowing: s.isFollowing,
+        isFriend: s.isFriend,
+      );
+    }
+    for (final u in users) {
+      if (u.id.isEmpty) continue;
+      final existing = map[u.id];
+      if (existing != null) {
+        map[u.id] = WHSuggestorOption(
+          id: existing.id,
+          username: existing.username,
+          displayName: existing.displayName,
+          profilePictureUrl: existing.profilePictureUrl,
+          count: existing.count + 1,
+          totalCount: existing.totalCount,
+          isFollowing: existing.isFollowing,
+          isFriend: existing.isFriend,
+        );
+      } else {
+        map[u.id] = WHSuggestorOption(
+          id: u.id,
+          username: u.username,
+          displayName: u.displayName,
+          profilePictureUrl: u.profilePictureUrl,
+          count: 1,
+          totalCount: 1,
+        );
+      }
+    }
+    final list = map.values.toList()
+      ..sort((a, b) {
+        if (b.count != a.count) return b.count.compareTo(a.count);
+        if (b.totalCount != a.totalCount) return b.totalCount.compareTo(a.totalCount);
+        return (a.displayName ?? a.username)
+            .toLowerCase()
+            .compareTo((b.displayName ?? b.username).toLowerCase());
+      });
+    return list;
+  }
+
   Widget _buildSmartSuggestView() {
+    final suggestorsAsync = ref.watch(suggestorsProvider);
+    final smartSuggestors = _mergeSuggestors(
+      apiSuggestors: mapSuggestorsForScope(suggestorsAsync.valueOrNull ?? const [], 'suggestions'),
+      users: _smartItems.map((it) => it.suggestedBy).whereType<User>(),
+    );
+
     final filteredSmartItems = _smartItems.where((it) {
+      if (_suggestedByFilter != null) {
+        if (_suggestedByFilter == 'any') {
+          if (it.suggestedBy == null || it.suggestedBy!.id.isEmpty) return false;
+        } else if (it.suggestedBy?.id != _suggestedByFilter) {
+          return false;
+        }
+      }
       if (_searchQuery.isEmpty) return true;
       final q = _searchQuery.toLowerCase();
       final title = it.title.toLowerCase();
@@ -378,6 +446,10 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
             sortBy: _sortBy,
             sortOptions: _suggestionsSortOptions,
             onSortChanged: (val) => setState(() => _sortBy = val),
+            suggestedByFilter: _suggestedByFilter,
+            onSuggestedByFilterChanged: (val) => setState(() => _suggestedByFilter = val),
+            suggestorOptions: smartSuggestors,
+            isSuggestorsLoading: suggestorsAsync.isLoading,
             count: filteredSmartItems.length,
             countLabel: 'Smart Recommendations',
             isLoading: _isSmartLoading,
@@ -409,9 +481,11 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              const Text(
-                                'Building Your Taste Graph',
-                                style: TextStyle(
+                              Text(
+                                (_searchQuery.isNotEmpty || _suggestedByFilter != null)
+                                    ? 'No Matching Recommendations'
+                                    : 'Building Your Taste Graph',
+                                style: const TextStyle(
                                   fontFamily: 'Inter',
                                   color: AppColors.textPrimary,
                                   fontSize: 16,
@@ -419,16 +493,36 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              const Text(
-                                'SmartSuggest learns from your logged entries and friend network. Log a few more watches to see personalized recommendations!',
+                              Text(
+                                (_searchQuery.isNotEmpty || _suggestedByFilter != null)
+                                    ? 'No smart recommendations match your current filters.'
+                                    : 'SmartSuggest learns from your logged entries and friend network. Log a few more watches to see personalized recommendations!',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontFamily: 'Inter',
                                   color: AppColors.textMuted,
                                   fontSize: 13,
                                   height: 1.4,
                                 ),
                               ),
+                              if (_searchQuery.isNotEmpty || _suggestedByFilter != null) ...[
+                                const SizedBox(height: 16),
+                                OutlinedButton.icon(
+                                  onPressed: () {
+                                    setState(() {
+                                      _searchQuery = '';
+                                      _suggestedByFilter = null;
+                                    });
+                                  },
+                                  icon: const Icon(Icons.clear_all_rounded, size: 18),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.textPrimary,
+                                    side: const BorderSide(color: AppColors.primary, width: 1.5),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  ),
+                                  label: const Text('Clear All Filters', style: TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -473,8 +567,24 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
   }
 
   Widget _buildSuggestionsGroupView({required bool isSent}) {
+    final suggestorsAsync = ref.watch(suggestorsProvider);
+    final receivedSuggestors = !isSent
+        ? _mergeSuggestors(
+            apiSuggestors: mapSuggestorsForScope(suggestorsAsync.valueOrNull ?? const [], 'suggestions'),
+            users: _receivedGroups.expand((g) {
+              final seen = <String>{};
+              return g.suggestors.where((u) => seen.add(u.id));
+            }),
+          )
+        : const <WHSuggestorOption>[];
+
     final currentList = isSent ? _sentGroups : _receivedGroups;
     final filteredGroups = currentList.where((g) {
+      if (!isSent && _suggestedByFilter != null && _suggestedByFilter != 'any') {
+        if (!g.suggestors.any((s) => s.id == _suggestedByFilter)) {
+          return false;
+        }
+      }
       if (_searchQuery.isEmpty) return true;
       final q = _searchQuery.toLowerCase();
       final tmdbStr = g.tmdbId.toString();
@@ -523,8 +633,14 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
             sortBy: _sortBy,
             sortOptions: _suggestionsSortOptions,
             onSortChanged: (val) => setState(() => _sortBy = val),
+            suggestedByFilter: !isSent ? _suggestedByFilter : null,
+            onSuggestedByFilterChanged: !isSent
+                ? (val) => setState(() => _suggestedByFilter = val)
+                : null,
+            suggestorOptions: receivedSuggestors,
+            isSuggestorsLoading: !isSent && suggestorsAsync.isLoading,
             count: filteredGroups.length,
-            countLabel: _searchQuery.isNotEmpty
+            countLabel: (_searchQuery.isNotEmpty || (!isSent && _suggestedByFilter != null))
                 ? (!isSent ? 'Matching Suggestions' : 'Matching Items')
                 : (!isSent ? 'Titles Suggested' : 'Items Suggested'),
             isLoading: _isLoading,
@@ -594,7 +710,9 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
                                   Text(
                                     _searchQuery.isNotEmpty
                                         ? 'No matches for "$_searchQuery"'
-                                        : (!isSent ? 'No Received Suggestions' : 'No Suggested Items Yet'),
+                                        : (!isSent && _suggestedByFilter != null)
+                                            ? 'No suggestions from this friend'
+                                            : (!isSent ? 'No Received Suggestions' : 'No Suggested Items Yet'),
                                     style: const TextStyle(
                                       fontFamily: 'Inter',
                                       color: AppColors.textPrimary,
@@ -606,9 +724,11 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
                                   Text(
                                     _searchQuery.isNotEmpty
                                         ? 'Try searching by a different name or ID'
-                                        : (!isSent
-                                            ? 'When your friends recommend movies or TV shows to you, they will show up here!'
-                                            : 'You haven\'t recommended any titles to friends yet. Spread your cinema taste!'),
+                                        : (!isSent && _suggestedByFilter != null)
+                                            ? 'No suggestions match your selected friend filter.'
+                                            : (!isSent
+                                                ? 'When your friends recommend movies or TV shows to you, they will show up here!'
+                                                : 'You haven\'t recommended any titles to friends yet. Spread your cinema taste!'),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       fontFamily: 'Inter',
@@ -623,24 +743,42 @@ class _SuggestionsTabState extends ConsumerState<SuggestionsTab> {
                                     spacing: 10,
                                     runSpacing: 8,
                                     children: [
-                                      OutlinedButton.icon(
-                                        onPressed: () {
-                                          final currentUser = ref.read(authStateProvider).value?.user;
-                                          if (currentUser != null) {
-                                            AddFriendsSheet.show(context, user: currentUser);
-                                          } else {
-                                            context.push('/search');
-                                          }
-                                        },
-                                        icon: const Icon(Icons.person_search_rounded, size: 16, color: AppColors.primary),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: AppColors.textPrimary,
-                                          side: const BorderSide(color: AppColors.primary, width: 1.5),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                      if (_searchQuery.isNotEmpty || (!isSent && _suggestedByFilter != null))
+                                        OutlinedButton.icon(
+                                          onPressed: () {
+                                            setState(() {
+                                              _searchQuery = '';
+                                              if (!isSent) _suggestedByFilter = null;
+                                            });
+                                          },
+                                          icon: const Icon(Icons.clear_all_rounded, size: 18),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: AppColors.textPrimary,
+                                            side: const BorderSide(color: AppColors.primary, width: 1.5),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                          ),
+                                          label: const Text('Clear All Filters', style: TextStyle(fontWeight: FontWeight.bold)),
+                                        )
+                                      else
+                                        OutlinedButton.icon(
+                                          onPressed: () {
+                                            final currentUser = ref.read(authStateProvider).value?.user;
+                                            if (currentUser != null) {
+                                              AddFriendsSheet.show(context, user: currentUser);
+                                            } else {
+                                              context.push('/search');
+                                            }
+                                          },
+                                          icon: const Icon(Icons.person_search_rounded, size: 16, color: AppColors.primary),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor: AppColors.textPrimary,
+                                            side: const BorderSide(color: AppColors.primary, width: 1.5),
+                                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                          ),
+                                          label: const Text('Find Friends', style: TextStyle(fontWeight: FontWeight.bold)),
                                         ),
-                                        label: const Text('Find Friends', style: TextStyle(fontWeight: FontWeight.bold)),
-                                      ),
                                     ],
                                   ),
                                 ],

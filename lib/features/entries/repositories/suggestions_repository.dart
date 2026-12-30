@@ -31,6 +31,17 @@ class SuggestionsRepository {
     return list.map((item) => GroupedSuggestion.fromJson(item as Map<String, dynamic>)).toList();
   }
 
+  Future<List<SuggestorSummary>> getSuggestors() async {
+    final response = await _api.get(ApiEndpoints.suggestors);
+    final data = response.data;
+    final list = (data is Map<String, dynamic> ? data['suggestors'] : null) as List<dynamic>? ?? const [];
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(SuggestorSummary.fromJson)
+        .where((s) => s.user.id.isNotEmpty)
+        .toList();
+  }
+
   Future<void> sendSuggestion({
     String? toUserId,
     List<String>? toUserIds,

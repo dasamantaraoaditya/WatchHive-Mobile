@@ -45,6 +45,7 @@ class FakeEntriesRepository extends EntriesRepository {
     String? type,
     String? search,
     bool? isWatching,
+    String? suggestedByUserId,
     String sortBy = 'watchedAt',
     String order = 'desc',
     int limit = 20,
@@ -56,6 +57,13 @@ class FakeEntriesRepository extends EntriesRepository {
       if (isWatching != null && e.isWatching != isWatching) return false;
       if (type != null && e.type != type) return false;
       if (tmdbId != null && e.tmdbId != tmdbId) return false;
+      if (suggestedByUserId != null) {
+        if (suggestedByUserId == 'any') {
+          if (e.suggestedByUserId == null || e.suggestedByUserId!.isEmpty) return false;
+        } else if (e.suggestedByUserId != suggestedByUserId) {
+          return false;
+        }
+      }
       return true;
     }).toList();
 
@@ -181,6 +189,37 @@ void main() {
       await Future.delayed(const Duration(milliseconds: 50));
       expect(historyNotifier.state.sortBy, 'completedAt');
       expect(historyNotifier.state.order, 'asc');
+    });
+
+    test('setSuggestedByFilter filters and clears cleanly', () async {
+      const friendId = '11111111-1111-4111-8111-111111111111';
+      fakeRepo.mockDatabase.add(
+        Entry(
+          id: '3',
+          userId: 'user1',
+          tmdbId: 300,
+          title: 'Friend Pick',
+          type: 'MOVIE',
+          isWatching: false,
+          isRewatch: false,
+          watchedAt: DateTime.now(),
+          suggestedByUserId: friendId,
+          createdAt: DateTime.now(),
+        ),
+      );
+      final historyNotifier = EntriesNotifier(fakeRepo, isWatching: false);
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(historyNotifier.state.entries.length, 2);
+
+      historyNotifier.setSuggestedByFilter(friendId);
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(historyNotifier.state.suggestedByFilter, friendId);
+      expect(historyNotifier.state.entries.map((e) => e.id).toList(), ['3']);
+
+      historyNotifier.setSuggestedByFilter(null);
+      await Future.delayed(const Duration(milliseconds: 50));
+      expect(historyNotifier.state.suggestedByFilter, isNull);
+      expect(historyNotifier.state.entries.length, 2);
     });
   });
 }

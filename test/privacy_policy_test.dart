@@ -53,7 +53,7 @@ void main() {
     });
 
     test('static URLs and contact email are valid', () {
-      expect(PrivacyPolicyScreen.webPrivacyPolicyUrl, 'https://watchershive.com/watch-hive/privacy');
+      expect(PrivacyPolicyScreen.webPrivacyPolicyUrl, 'https://www.watchershive.com/watch-hive/privacy');
       expect(PrivacyPolicyScreen.contactEmail, 'watchershive@gmail.com');
     });
   });

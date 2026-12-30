@@ -14,6 +14,7 @@ import '../providers/continue_watching_provider.dart';
 import '../widgets/suggestions_tab.dart';
 import '../widgets/watchlist_tab.dart';
 import '../widgets/wh_entry_grid_card.dart';
+import '../providers/suggestors_provider.dart';
 import '../../feed/providers/feed_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../profile/widgets/user_rankings_tab.dart';
@@ -27,6 +28,7 @@ class EntriesState {
   final bool isLoadingMore;
   final bool hasMore;
   final String? typeFilter;
+  final String? suggestedByFilter;
   final String searchQuery;
   final String sortBy;
   final String order;
@@ -39,6 +41,7 @@ class EntriesState {
     this.isLoadingMore = false,
     this.hasMore = true,
     this.typeFilter,
+    this.suggestedByFilter,
     this.searchQuery = '',
     required this.sortBy,
     required this.order,
@@ -53,6 +56,8 @@ class EntriesState {
     bool? hasMore,
     String? typeFilter,
     bool clearTypeFilter = false,
+    String? suggestedByFilter,
+    bool clearSuggestedByFilter = false,
     String? searchQuery,
     String? sortBy,
     String? order,
@@ -66,6 +71,9 @@ class EntriesState {
         isLoadingMore: isLoadingMore ?? this.isLoadingMore,
         hasMore: hasMore ?? this.hasMore,
         typeFilter: clearTypeFilter ? null : (typeFilter ?? this.typeFilter),
+        suggestedByFilter: clearSuggestedByFilter
+            ? null
+            : (suggestedByFilter ?? this.suggestedByFilter),
         searchQuery: searchQuery ?? this.searchQuery,
         sortBy: sortBy ?? this.sortBy,
         order: order ?? this.order,
@@ -129,11 +137,14 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
   Future<void> loadEntries({
     String? type,
     bool clearType = false,
+    String? suggestedBy,
+    bool clearSuggestedBy = false,
     String? search,
     String? sortBy,
     String? order,
   }) async {
     final finalType = clearType ? null : (type ?? state.typeFilter);
+    final finalSuggestedBy = clearSuggestedBy ? null : (suggestedBy ?? state.suggestedByFilter);
     final finalSearch = search ?? state.searchQuery;
     final finalSortBy = sortBy ?? state.sortBy;
     final finalOrder = order ?? state.order;
@@ -143,6 +154,8 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
       clearError: true,
       typeFilter: finalType,
       clearTypeFilter: clearType,
+      suggestedByFilter: finalSuggestedBy,
+      clearSuggestedByFilter: clearSuggestedBy,
       searchQuery: finalSearch,
       sortBy: finalSortBy,
       order: finalOrder,
@@ -151,6 +164,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
       final result = await _repo.getEntries(
         type: finalType,
         search: finalSearch.trim().isNotEmpty ? finalSearch.trim() : null,
+        suggestedByUserId: finalSuggestedBy,
         sortBy: finalSortBy,
         order: finalOrder,
         isWatching: isWatching,
@@ -162,6 +176,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
         current: state.entries,
         fetched: result.entries,
         typeFilter: finalType,
+        suggestedByFilter: finalSuggestedBy,
         searchQuery: finalSearch,
       );
 
@@ -184,6 +199,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
       final result = await _repo.getEntries(
         type: state.typeFilter,
         search: state.searchQuery.trim().isNotEmpty ? state.searchQuery.trim() : null,
+        suggestedByUserId: state.suggestedByFilter,
         sortBy: state.sortBy,
         order: state.order,
         isWatching: isWatching,
@@ -195,6 +211,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
         current: state.entries,
         fetched: result.entries,
         typeFilter: state.typeFilter,
+        suggestedByFilter: state.suggestedByFilter,
         searchQuery: state.searchQuery,
       );
 
@@ -217,6 +234,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
       final result = await _repo.getEntries(
         type: state.typeFilter,
         search: state.searchQuery.trim().isNotEmpty ? state.searchQuery.trim() : null,
+        suggestedByUserId: state.suggestedByFilter,
         sortBy: state.sortBy,
         order: state.order,
         isWatching: isWatching,
@@ -238,6 +256,11 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
   void setTypeFilter(String? type) {
     if (state.typeFilter == type) return;
     loadEntries(type: type, clearType: type == null);
+  }
+
+  void setSuggestedByFilter(String? suggestedBy) {
+    if (state.suggestedByFilter == suggestedBy) return;
+    loadEntries(suggestedBy: suggestedBy, clearSuggestedBy: suggestedBy == null);
   }
 
   void setSearch(String query) {
@@ -278,6 +301,7 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
     required List<Entry> current,
     required List<Entry> fetched,
     String? typeFilter,
+    String? suggestedByFilter,
     String searchQuery = '',
   }) {
     // Offline cache reads already include pending entries (including edits);
@@ -291,6 +315,13 @@ class EntriesNotifier extends StateNotifier<EntriesState> {
       if (!e.isPendingSync) continue;
       if (e.isWatching != isWatching) continue;
       if (typeFilter != null && e.type != typeFilter) continue;
+      if (suggestedByFilter != null) {
+        if (suggestedByFilter == 'any') {
+          if (e.suggestedByUserId == null || e.suggestedByUserId!.isEmpty) continue;
+        } else if (e.suggestedByUserId != suggestedByFilter) {
+          continue;
+        }
+      }
       if (normalizedQuery.isNotEmpty &&
           !e.title.toLowerCase().contains(normalizedQuery)) {
         continue;
@@ -503,6 +534,7 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   }
 
   Future<void> _handleRefresh() async {
+    ref.invalidate(suggestorsProvider);
     await Future.wait([
       ref.read(entriesProvider(widget.isWatching).notifier).refresh(),
       if (widget.isWatching)
@@ -521,9 +553,19 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
   Widget build(BuildContext context) {
     super.build(context);
     final state = ref.watch(entriesProvider(widget.isWatching));
+    final suggestorsAsync = ref.watch(suggestorsProvider);
+    final suggestorOptions = mergeSuggestorUsers(
+      mapSuggestorsForScope(
+        suggestorsAsync.valueOrNull ?? const [],
+        widget.isWatching ? 'watching' : 'history',
+      ),
+      state.entries.map((e) => e.suggestedByUser),
+    );
     final sortKey = '${state.sortBy}-${state.order}';
     final sortOptions = widget.isWatching ? _watchingSortOptions : _historySortOptions;
-    final hasActiveFilter = _search.trim().isNotEmpty || state.typeFilter != null;
+    final hasActiveFilter = _search.trim().isNotEmpty ||
+        state.typeFilter != null ||
+        state.suggestedByFilter != null;
 
     return Column(
       children: [
@@ -546,6 +588,12 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
           onTypeFilterChanged: (type) {
             ref.read(entriesProvider(widget.isWatching).notifier).setTypeFilter(type);
           },
+          suggestedByFilter: state.suggestedByFilter,
+          onSuggestedByFilterChanged: (val) {
+            ref.read(entriesProvider(widget.isWatching).notifier).setSuggestedByFilter(val);
+          },
+          suggestorOptions: suggestorOptions,
+          isSuggestorsLoading: suggestorsAsync.isLoading,
           count: state.entries.length,
           countLabel: widget.isWatching
               ? (hasActiveFilter ? 'Matching Sessions' : 'Active Sessions')
@@ -609,10 +657,16 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
                                 isWatching: widget.isWatching,
                                 searchQuery: _search,
                                 typeFilter: state.typeFilter,
+                                suggestedByFilter: state.suggestedByFilter,
                                 onClearFilters: hasActiveFilter
                                     ? () {
-                                        _onSearchChanged('');
-                                        ref.read(entriesProvider(widget.isWatching).notifier).setTypeFilter(null);
+                                        setState(() => _search = '');
+                                        _searchDebounce?.cancel();
+                                        ref.read(entriesProvider(widget.isWatching).notifier).loadEntries(
+                                          search: '',
+                                          clearType: true,
+                                          clearSuggestedBy: true,
+                                        );
                                       }
                                     : null,
                               ),
@@ -742,18 +796,21 @@ class _EmptyEntries extends StatelessWidget {
   final bool isWatching;
   final String searchQuery;
   final String? typeFilter;
+  final String? suggestedByFilter;
   final VoidCallback? onClearFilters;
 
   const _EmptyEntries({
     required this.isWatching,
     this.searchQuery = '',
     this.typeFilter,
+    this.suggestedByFilter,
     this.onClearFilters,
   });
 
   @override
   Widget build(BuildContext context) {
-    final hasActiveFilter = searchQuery.trim().isNotEmpty || typeFilter != null;
+    final hasActiveFilter =
+        searchQuery.trim().isNotEmpty || typeFilter != null || suggestedByFilter != null;
 
     if (hasActiveFilter) {
       String subtitle = 'No matching entries found';
@@ -762,6 +819,8 @@ class _EmptyEntries extends StatelessWidget {
         subtitle = 'No $typeName found matching "$searchQuery"';
       } else if (searchQuery.trim().isNotEmpty) {
         subtitle = 'We couldn\'t find any entries matching "$searchQuery"';
+      } else if (suggestedByFilter != null) {
+        subtitle = 'No entries match this suggestion filter yet.';
       } else if (typeFilter != null) {
         final typeName = typeFilter == 'MOVIE' ? 'movies' : 'TV shows';
         subtitle = 'You haven\'t logged any $typeName in this view yet.';

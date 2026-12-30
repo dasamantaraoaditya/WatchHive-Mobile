@@ -25,15 +25,15 @@ void main() {
     test('userRankings supports optional stackId query parameter', () {
       expect(
         WebUrls.userRankings('user-42'),
-        'https://watchershive.com/watch-hive/profile/user-42?tab=rankings',
+        'https://www.watchershive.com/watch-hive/profile/user-42?tab=rankings',
       );
       expect(
         WebUrls.userRankings('user-42', stackId: 'stack-99'),
-        'https://watchershive.com/watch-hive/profile/user-42?tab=rankings&stackId=stack-99',
+        'https://www.watchershive.com/watch-hive/profile/user-42?tab=rankings&stackId=stack-99',
       );
       expect(
         WebUrls.rankingStack('stack-99'),
-        'https://watchershive.com/watch-hive/rankings/stack-99',
+        'https://www.watchershive.com/watch-hive/rankings/stack-99',
       );
     });
   });
