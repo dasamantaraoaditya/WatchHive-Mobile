@@ -76,6 +76,7 @@ String? normalizeIncomingRoute(Uri uri) {
     }
     if (host == 'feed' ||
         host == 'entries' ||
+        host == 'mindlens' ||
         host == 'search' ||
         host == 'notifications' ||
         host == 'rankings' ||
@@ -87,6 +88,10 @@ String? normalizeIncomingRoute(Uri uri) {
         host == 'verify-email') {
       return '/$host$path$query';
     }
+    // e.g. watchershive://watch-hive/details/movie/550 or watchershive://watch-hive
+    if (host == 'watch-hive' || host == 'watchers-hive' || host == 'watcher-hive') {
+      path = '/$host$path';
+    }
   }
 
   // 2. Strip /watch-hive or /watchers-hive or /watcher-hive prefix
@@ -94,9 +99,12 @@ String? normalizeIncomingRoute(Uri uri) {
     path = path.replaceFirst(RegExp(r'^/watch(?:ers?)?-hive'), '');
   }
 
-  // 3. Map /user/:id -> /profile/:id
+  // 3. Map /user/:id -> /profile/:id and /privacy -> /privacy-policy
   if (path.startsWith('/user/')) {
     path = path.replaceFirst('/user/', '/profile/');
+  }
+  if (path == '/privacy' || path == '/privacy/') {
+    path = '/privacy-policy';
   }
 
   // 3b. Map direct /movie/:id or /tv/:id -> /details/:mediaType/:id

@@ -138,7 +138,7 @@ class ShareHelper {
     if (tmdbId != null && tmdbId > 0) {
       buffer.writeln(WebUrls.movieDetails(mediaType, tmdbId, source: 'share'));
     } else {
-      buffer.writeln('Track movies & series with me on WatchersHive: https://watchershive.com');
+      buffer.writeln('Track movies & series with me on WatchersHive: https://www.watchershive.com');
     }
 
     await Share.share(

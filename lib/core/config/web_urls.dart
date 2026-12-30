@@ -2,8 +2,8 @@
 class WebUrls {
   WebUrls._();
 
-  /// Canonical web base domain
-  static const String baseUrl = 'https://watchershive.com';
+  /// Canonical web base domain (verified for Universal Links & App Links without 308 redirect)
+  static const String baseUrl = 'https://www.watchershive.com';
 
   /// Deep link URL for a movie or TV show details page.
   /// Supports optional referrer / suggested by attribution.
