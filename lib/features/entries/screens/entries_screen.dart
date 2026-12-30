@@ -14,6 +14,7 @@ import '../providers/continue_watching_provider.dart';
 import '../widgets/suggestions_tab.dart';
 import '../widgets/watchlist_tab.dart';
 import '../widgets/wh_entry_grid_card.dart';
+import '../widgets/playback_progress_sheet.dart';
 import '../providers/suggestors_provider.dart';
 import '../../feed/providers/feed_provider.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -709,10 +710,35 @@ class _EntriesListTabState extends ConsumerState<_EntriesListTab>
                                         isPendingSync: entry.isPendingSync,
                                         currentSeason: entry.currentSeason,
                                         currentEpisode: entry.currentEpisode,
+                                        progressSeconds: entry.progressSeconds,
+                                        totalRuntimeSeconds: entry.totalRuntimeSeconds,
                                         onTap: () => context.push(
                                           '/details/${entry.type == "MOVIE" ? "movie" : "tv"}/${entry.tmdbId}',
                                           extra: entry,
                                         ),
+                                        onUpdateProgress: entry.isWatching
+                                            ? () {
+                                                final subtitle = entry.type == 'TV_SHOW' && entry.currentSeason != null
+                                                    ? 'S${entry.currentSeason}${entry.currentEpisode != null ? ' • E${entry.currentEpisode}' : ''}'
+                                                    : null;
+                                                showPlaybackProgressSheet(
+                                                  context: context,
+                                                  title: entry.title,
+                                                  subtitle: subtitle,
+                                                  initialSeconds: entry.progressSeconds,
+                                                  totalRuntimeSeconds: entry.totalRuntimeSeconds,
+                                                  onSave: (progressSeconds) async {
+                                                    await ref.read(entriesRepositoryProvider).updateProgress(
+                                                          entry.id,
+                                                          progressSeconds: progressSeconds,
+                                                          totalRuntimeSeconds: entry.totalRuntimeSeconds,
+                                                        );
+                                                    ref.read(entriesProvider(widget.isWatching).notifier).refresh();
+                                                    ref.read(continueWatchingProvider.notifier).refresh();
+                                                  },
+                                                );
+                                              }
+                                            : null,
                                         onMarkWatched: entry.isWatching
                                             ? () {
                                                 showModalBottomSheet(
