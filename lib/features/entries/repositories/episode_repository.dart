@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_endpoints.dart';
 import '../../../shared/models/episode_progress.dart';
 
 final episodeRepositoryProvider = Provider<EpisodeRepository>((ref) {
@@ -85,5 +86,30 @@ class EpisodeRepository {
     } catch (_) {
       return [];
     }
+  }
+
+  /// Save or clear paused playback timestamp bookmark for an episode
+  Future<ShowProgress> saveEpisodeBookmark({
+    required int tmdbId,
+    required int seasonNumber,
+    required int episodeNumber,
+    int? progressSeconds,
+    int? totalRuntimeSeconds,
+    String? title,
+    String? posterPath,
+  }) async {
+    final response = await _api.patch(
+      ApiEndpoints.showProgressBookmark(tmdbId),
+      data: {
+        'seasonNumber': seasonNumber,
+        'episodeNumber': episodeNumber,
+        'progressSeconds': progressSeconds,
+        if (totalRuntimeSeconds != null) 'totalRuntimeSeconds': totalRuntimeSeconds,
+        if (title != null) 'title': title,
+        if (posterPath != null) 'posterPath': posterPath,
+      },
+    );
+    final data = response.data as Map<String, dynamic>;
+    return ShowProgress.fromJson(data['progress'] as Map<String, dynamic>);
   }
 }

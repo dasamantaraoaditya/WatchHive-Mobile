@@ -69,6 +69,10 @@ class ShowProgress {
   final int totalEpisodesWatched;
   final int? totalEpisodesCount;
   final int progressPercentage;
+  final int? pausedAtSeconds;
+  final int? totalRuntimeSeconds;
+  final int? pausedSeason;
+  final int? pausedEpisode;
   final List<WatchedEpisodeRecord> watchedEpisodes;
   final NextEpisodeUp? nextEpisodeUp;
 
@@ -81,6 +85,10 @@ class ShowProgress {
     required this.totalEpisodesWatched,
     this.totalEpisodesCount,
     required this.progressPercentage,
+    this.pausedAtSeconds,
+    this.totalRuntimeSeconds,
+    this.pausedSeason,
+    this.pausedEpisode,
     required this.watchedEpisodes,
     this.nextEpisodeUp,
   });
@@ -96,6 +104,10 @@ class ShowProgress {
       totalEpisodesWatched: (json['totalEpisodesWatched'] as num?)?.toInt() ?? (json['total_episodes_watched'] as num?)?.toInt() ?? 0,
       totalEpisodesCount: (json['totalEpisodesCount'] as num?)?.toInt() ?? (json['total_episodes_count'] as num?)?.toInt(),
       progressPercentage: (json['progressPercentage'] as num?)?.toInt() ?? (json['progress_percentage'] as num?)?.toInt() ?? 0,
+      pausedAtSeconds: (json['pausedAtSeconds'] as num?)?.toInt() ?? (json['paused_at_seconds'] as num?)?.toInt(),
+      totalRuntimeSeconds: (json['totalRuntimeSeconds'] as num?)?.toInt() ?? (json['total_runtime_seconds'] as num?)?.toInt(),
+      pausedSeason: (json['pausedSeason'] as num?)?.toInt() ?? (json['paused_season'] as num?)?.toInt(),
+      pausedEpisode: (json['pausedEpisode'] as num?)?.toInt() ?? (json['paused_episode'] as num?)?.toInt(),
       watchedEpisodes: list.map((e) => WatchedEpisodeRecord.fromJson(e as Map<String, dynamic>)).toList(),
       nextEpisodeUp: json['nextEpisodeUp'] != null
           ? NextEpisodeUp.fromJson(json['nextEpisodeUp'] as Map<String, dynamic>)
@@ -115,6 +127,10 @@ class ContinueWatchingItem {
   final int totalEpisodesWatched;
   final int? totalEpisodesCount;
   final int progressPercentage;
+  final int? pausedAtSeconds;
+  final int? totalRuntimeSeconds;
+  final int? pausedSeason;
+  final int? pausedEpisode;
   final NextEpisodeUp? nextEpisodeUp;
   final DateTime lastWatchedAt;
 
@@ -129,6 +145,10 @@ class ContinueWatchingItem {
     required this.totalEpisodesWatched,
     this.totalEpisodesCount,
     required this.progressPercentage,
+    this.pausedAtSeconds,
+    this.totalRuntimeSeconds,
+    this.pausedSeason,
+    this.pausedEpisode,
     this.nextEpisodeUp,
     required this.lastWatchedAt,
   });
@@ -145,6 +165,10 @@ class ContinueWatchingItem {
       totalEpisodesWatched: (json['totalEpisodesWatched'] as num?)?.toInt() ?? (json['total_episodes_watched'] as num?)?.toInt() ?? 0,
       totalEpisodesCount: (json['totalEpisodesCount'] as num?)?.toInt() ?? (json['total_episodes_count'] as num?)?.toInt(),
       progressPercentage: (json['progressPercentage'] as num?)?.toInt() ?? (json['progress_percentage'] as num?)?.toInt() ?? 0,
+      pausedAtSeconds: (json['pausedAtSeconds'] as num?)?.toInt() ?? (json['paused_at_seconds'] as num?)?.toInt(),
+      totalRuntimeSeconds: (json['totalRuntimeSeconds'] as num?)?.toInt() ?? (json['total_runtime_seconds'] as num?)?.toInt(),
+      pausedSeason: (json['pausedSeason'] as num?)?.toInt() ?? (json['paused_season'] as num?)?.toInt(),
+      pausedEpisode: (json['pausedEpisode'] as num?)?.toInt() ?? (json['paused_episode'] as num?)?.toInt(),
       nextEpisodeUp: json['nextEpisodeUp'] != null
           ? NextEpisodeUp.fromJson(json['nextEpisodeUp'] as Map<String, dynamic>)
           : (json['next_episode_up'] != null ? NextEpisodeUp.fromJson(json['next_episode_up'] as Map<String, dynamic>) : null),

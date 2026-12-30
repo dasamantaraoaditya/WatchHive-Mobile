@@ -46,6 +46,8 @@ class Entry {
   final int? currentSeason;
   final List<int> seasons;
   final int? currentEpisode;
+  final int? progressSeconds;
+  final int? totalRuntimeSeconds;
   final int totalEpisodesWatched;
   final int? totalEpisodesCount;
   final List<User> watchBuddies;
@@ -69,6 +71,8 @@ class Entry {
     this.currentSeason,
     this.seasons = const [],
     this.currentEpisode,
+    this.progressSeconds,
+    this.totalRuntimeSeconds,
     this.totalEpisodesWatched = 0,
     this.totalEpisodesCount,
     this.watchBuddies = const [],
@@ -242,6 +246,8 @@ class Entry {
               ? [(dataMap['currentSeason'] as num).toInt()]
               : const []),
       currentEpisode: (dataMap['currentEpisode'] as num?)?.toInt() ?? (dataMap['current_episode'] as num?)?.toInt(),
+      progressSeconds: (dataMap['progressSeconds'] as num?)?.toInt() ?? (dataMap['progress_seconds'] as num?)?.toInt(),
+      totalRuntimeSeconds: (dataMap['totalRuntimeSeconds'] as num?)?.toInt() ?? (dataMap['total_runtime_seconds'] as num?)?.toInt(),
       totalEpisodesWatched: (dataMap['totalEpisodesWatched'] as num?)?.toInt() ?? (dataMap['total_episodes_watched'] as num?)?.toInt() ?? 0,
       totalEpisodesCount: (dataMap['totalEpisodesCount'] as num?)?.toInt() ?? (dataMap['total_episodes_count'] as num?)?.toInt(),
       watchLocation: dataMap['watchLocation'] as String?,
@@ -351,6 +357,9 @@ class Entry {
     String? newsReleaseDate,
     int? newsSeasonNumber,
     int? newsEpisodeNumber,
+    int? progressSeconds,
+    bool clearProgressSeconds = false,
+    int? totalRuntimeSeconds,
     String? newsPreferenceTag,
     bool? postToFeed,
     bool? hasExactWatchDate,
@@ -374,6 +383,8 @@ class Entry {
       currentSeason: currentSeason ?? this.currentSeason,
       seasons: seasons ?? this.seasons,
       currentEpisode: currentEpisode ?? this.currentEpisode,
+      progressSeconds: clearProgressSeconds ? null : (progressSeconds ?? this.progressSeconds),
+      totalRuntimeSeconds: totalRuntimeSeconds ?? this.totalRuntimeSeconds,
       totalEpisodesWatched: totalEpisodesWatched ?? this.totalEpisodesWatched,
       totalEpisodesCount: totalEpisodesCount ?? this.totalEpisodesCount,
       watchBuddies: watchBuddies ?? this.watchBuddies,
@@ -423,6 +434,8 @@ class Entry {
         if (currentSeason != null) 'currentSeason': currentSeason,
         if (seasons.isNotEmpty) 'seasons': seasons,
         if (currentEpisode != null) 'currentEpisode': currentEpisode,
+        if (progressSeconds != null) 'progressSeconds': progressSeconds,
+        if (totalRuntimeSeconds != null) 'totalRuntimeSeconds': totalRuntimeSeconds,
         if (watchLocation != null) 'watchLocation': watchLocation,
         if (suggestedByUserId != null) 'suggestedByUserId': suggestedByUserId,
       };
@@ -447,6 +460,8 @@ class Entry {
         if (currentSeason != null) 'currentSeason': currentSeason,
         if (seasons.isNotEmpty) 'seasons': seasons,
         if (currentEpisode != null) 'currentEpisode': currentEpisode,
+        if (progressSeconds != null) 'progressSeconds': progressSeconds,
+        if (totalRuntimeSeconds != null) 'totalRuntimeSeconds': totalRuntimeSeconds,
         if (watchLocation != null) 'watchLocation': watchLocation,
         'createdAt': createdAt.toUtc().toIso8601String(),
         'loggedAt': effectiveLoggedAt.toUtc().toIso8601String(),

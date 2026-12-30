@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/error_handler.dart';
 import '../../../core/utils/navigation_extensions.dart';
+import '../../../core/utils/playback_time.dart';
 import '../../../shared/models/models.dart';
 import '../../../shared/models/user.dart';
 import '../../../shared/models/entry.dart';
@@ -31,6 +32,7 @@ import '../../onboarding/widgets/screen_guide_dialog.dart';
 import '../../../core/utils/share_helper.dart';
 import '../widgets/friends_watched_bar.dart';
 import '../widgets/friends_who_watched_sheet.dart';
+import '../widgets/playback_progress_sheet.dart';
 import '../widgets/post_log_success_dialog.dart';
 import '../repositories/episode_repository.dart';
 import '../providers/continue_watching_provider.dart';
@@ -475,6 +477,90 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
         });
       }
     } catch (_) {}
+  }
+
+  int? _resolveDetailsRuntimeSeconds() {
+    final movieRun = (_details?['runtime'] as num?)?.toInt();
+    if (movieRun != null && movieRun > 0) return movieRun * 60;
+    final epRuns = _details?['episode_run_time'];
+    if (epRuns is List && epRuns.isNotEmpty) {
+      final first = (epRuns.first as num?)?.toInt();
+      if (first != null && first > 0) return first * 60;
+    }
+    return null;
+  }
+
+  Future<void> _openMovieProgressSheet(Entry entry) async {
+    final runtimeSeconds = entry.totalRuntimeSeconds ?? _resolveDetailsRuntimeSeconds();
+    final subtitle = entry.type == 'TV_SHOW' && entry.currentSeason != null
+        ? 'S${entry.currentSeason}${entry.currentEpisode != null ? ' • E${entry.currentEpisode}' : ''}'
+        : null;
+    await showPlaybackProgressSheet(
+      context: context,
+      title: entry.title,
+      subtitle: subtitle,
+      initialSeconds: entry.progressSeconds,
+      totalRuntimeSeconds: runtimeSeconds,
+      onSave: (progressSeconds) async {
+        final updated = await ref.read(entriesRepositoryProvider).updateProgress(
+              entry.id,
+              progressSeconds: progressSeconds,
+              totalRuntimeSeconds: runtimeSeconds,
+            );
+        if (!mounted) return;
+        setState(() {
+          if (_isMyEntry) {
+            _loggedEntry = updated;
+          } else {
+            _myOwnEntry = updated;
+          }
+        });
+        ref.read(entriesProvider(true).notifier).refresh();
+        ref.read(continueWatchingProvider.notifier).refresh();
+      },
+    );
+  }
+
+  Future<void> _openEpisodeBookmarkSheet(
+    int seasonNum,
+    int epNum, {
+    String? epName,
+    int? epRuntimeMinutes,
+  }) async {
+    final showTitle = (_details?['name'] ?? _details?['title'] ?? widget.initialEntry?.title ?? 'TV Show').toString();
+    final showPoster = _details?['poster_path']?.toString() ?? widget.initialEntry?.posterPath;
+    final runtimeSeconds = (epRuntimeMinutes != null && epRuntimeMinutes > 0)
+        ? epRuntimeMinutes * 60
+        : _resolveDetailsRuntimeSeconds();
+    final isPausedHere = _showProgress?.pausedSeason == seasonNum &&
+        _showProgress?.pausedEpisode == epNum &&
+        (_showProgress?.pausedAtSeconds ?? 0) > 0;
+
+    await showPlaybackProgressSheet(
+      context: context,
+      title: showTitle,
+      subtitle: 'S$seasonNum • E$epNum${epName != null && epName.isNotEmpty ? ' • $epName' : ''}',
+      initialSeconds: isPausedHere ? _showProgress?.pausedAtSeconds : null,
+      totalRuntimeSeconds: isPausedHere
+          ? (_showProgress?.totalRuntimeSeconds ?? runtimeSeconds)
+          : runtimeSeconds,
+      onSave: (progressSeconds) async {
+        final res = await ref.read(episodeRepositoryProvider).saveEpisodeBookmark(
+              tmdbId: widget.tmdbId,
+              seasonNumber: seasonNum,
+              episodeNumber: epNum,
+              progressSeconds: progressSeconds,
+              totalRuntimeSeconds: runtimeSeconds,
+              title: showTitle,
+              posterPath: showPoster,
+            );
+        if (!mounted) return;
+        setState(() => _showProgress = res);
+        _checkUserEntry(force: true);
+        ref.read(continueWatchingProvider.notifier).refresh();
+        ref.read(entriesProvider(true).notifier).refresh();
+      },
+    );
   }
 
   Future<void> _toggleEpisodeWatch(int seasonNum, int epNum, {int? epId, String? epName}) async {
@@ -1690,6 +1776,48 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                                               ],
                                             ),
                                           ),
+                                          if (isCurrentlyWatching && (_isMyEntry ? _loggedEntry : _myOwnEntry) != null) ...[
+                                            GestureDetector(
+                                              onTap: () {
+                                                HapticFeedback.lightImpact();
+                                                final activeEntry = _isMyEntry ? _loggedEntry : _myOwnEntry;
+                                                if (activeEntry != null) {
+                                                  _openMovieProgressSheet(activeEntry);
+                                                }
+                                              },
+                                              child: Container(
+                                                margin: const EdgeInsets.only(right: 6),
+                                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.surfaceElevated,
+                                                  borderRadius: BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: AppColors.primary.withValues(alpha: 0.45),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(Icons.timer_outlined, size: 12, color: AppColors.textPrimary),
+                                                    const SizedBox(width: 3),
+                                                    Text(
+                                                      ((_isMyEntry ? _loggedEntry : _myOwnEntry)?.progressSeconds ?? 0) > 0
+                                                          ? formatPlaybackTimestamp(
+                                                              (_isMyEntry ? _loggedEntry : _myOwnEntry)?.progressSeconds,
+                                                            )
+                                                          : 'Time',
+                                                      style: const TextStyle(
+                                                        fontFamily: 'Inter',
+                                                        fontSize: 11,
+                                                        fontWeight: FontWeight.w800,
+                                                        color: AppColors.textPrimary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                             decoration: BoxDecoration(
@@ -2323,12 +2451,25 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                                 final epStill = ep['still_path'] as String?;
                                 final epAirDate = ep['air_date'] as String?;
                                 final epRating = (ep['vote_average'] as num?)?.toDouble();
+                                final epRuntimeMin = (ep['runtime'] as num?)?.toInt();
 
                                 final isWatched = _showProgress?.watchedEpisodes.any(
                                       (w) => w.seasonNumber == _selectedSeasonNumber && w.episodeNumber == epNum,
                                     ) ??
                                     false;
                                 final isToggling = _togglingEpisodeKey == '$_selectedSeasonNumber-$epNum';
+                                final isPausedHere = !isWatched &&
+                                    _showProgress?.pausedAtSeconds != null &&
+                                    _showProgress!.pausedAtSeconds! > 0 &&
+                                    _showProgress?.pausedSeason == _selectedSeasonNumber &&
+                                    _showProgress?.pausedEpisode == epNum;
+                                final epProgressRatio = isPausedHere
+                                    ? computePlaybackRatio(
+                                        _showProgress!.pausedAtSeconds,
+                                        _showProgress!.totalRuntimeSeconds ??
+                                            (epRuntimeMin != null && epRuntimeMin > 0 ? epRuntimeMin * 60 : null),
+                                      )
+                                    : null;
 
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 12),
@@ -2428,6 +2569,58 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                             ],
+                                            if (isPausedHere) ...[
+                                              const SizedBox(height: 6),
+                                              GestureDetector(
+                                                onTap: () => _openEpisodeBookmarkSheet(
+                                                  _selectedSeasonNumber ?? 1,
+                                                  epNum,
+                                                  epName: epName,
+                                                  epRuntimeMinutes: epRuntimeMin,
+                                                ),
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                                      decoration: BoxDecoration(
+                                                        color: AppColors.primary,
+                                                        borderRadius: BorderRadius.circular(6),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          const Icon(Icons.timer_outlined, size: 11, color: Colors.black),
+                                                          const SizedBox(width: 4),
+                                                          Text(
+                                                            'Left at ${formatPlaybackTimestamp(_showProgress!.pausedAtSeconds)}',
+                                                            style: const TextStyle(
+                                                              fontFamily: 'Inter',
+                                                              fontSize: 10,
+                                                              fontWeight: FontWeight.w800,
+                                                              color: Colors.black,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    if (epProgressRatio != null) ...[
+                                                      const SizedBox(height: 4),
+                                                      ClipRRect(
+                                                        borderRadius: BorderRadius.circular(3),
+                                                        child: LinearProgressIndicator(
+                                                          value: epProgressRatio,
+                                                          backgroundColor: AppColors.border,
+                                                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                                                          minHeight: 3,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
@@ -2481,21 +2674,50 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                                           ),
                                           if (!isWatched) ...[
                                             const SizedBox(height: 4),
-                                            GestureDetector(
-                                              onTap: () => _catchUpToEpisode(_selectedSeasonNumber ?? 1, epNum),
-                                              child: Container(
-                                                padding: const EdgeInsets.all(4),
-                                                decoration: BoxDecoration(
-                                                  color: AppColors.surface,
-                                                  borderRadius: BorderRadius.circular(6),
-                                                  border: Border.all(color: AppColors.border),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                GestureDetector(
+                                                  onTap: () => _openEpisodeBookmarkSheet(
+                                                    _selectedSeasonNumber ?? 1,
+                                                    epNum,
+                                                    epName: epName,
+                                                    epRuntimeMinutes: epRuntimeMin,
+                                                  ),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.all(4),
+                                                    decoration: BoxDecoration(
+                                                      color: isPausedHere ? AppColors.primary : AppColors.surface,
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(
+                                                        color: isPausedHere ? AppColors.primary : AppColors.border,
+                                                      ),
+                                                    ),
+                                                    child: Icon(
+                                                      Icons.timer_outlined,
+                                                      size: 12,
+                                                      color: isPausedHere ? Colors.black : AppColors.textMuted,
+                                                    ),
+                                                  ),
                                                 ),
-                                                child: const Icon(
-                                                  Icons.fast_forward_rounded,
-                                                  size: 12,
-                                                  color: AppColors.textMuted,
+                                                const SizedBox(width: 4),
+                                                GestureDetector(
+                                                  onTap: () => _catchUpToEpisode(_selectedSeasonNumber ?? 1, epNum),
+                                                  child: Container(
+                                                    padding: const EdgeInsets.all(4),
+                                                    decoration: BoxDecoration(
+                                                      color: AppColors.surface,
+                                                      borderRadius: BorderRadius.circular(6),
+                                                      border: Border.all(color: AppColors.border),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons.fast_forward_rounded,
+                                                      size: 12,
+                                                      color: AppColors.textMuted,
+                                                    ),
+                                                  ),
                                                 ),
-                                              ),
+                                              ],
                                             ),
                                           ],
                                         ],
@@ -2754,6 +2976,54 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                         InkWell(
                           onTap: () {
                             HapticFeedback.lightImpact();
+                            _openMovieProgressSheet(entry);
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: (entry.progressSeconds != null && entry.progressSeconds! > 0)
+                                  ? AppColors.primary
+                                  : AppColors.surfaceElevated,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: (entry.progressSeconds != null && entry.progressSeconds! > 0)
+                                    ? AppColors.primary
+                                    : AppColors.border,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.timer_outlined,
+                                  size: 13,
+                                  color: (entry.progressSeconds != null && entry.progressSeconds! > 0)
+                                      ? Colors.black
+                                      : const Color(0xFF2D2926),
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  (entry.progressSeconds != null && entry.progressSeconds! > 0)
+                                      ? formatPlaybackTimestamp(entry.progressSeconds)
+                                      : 'Time',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: (entry.progressSeconds != null && entry.progressSeconds! > 0)
+                                        ? Colors.black
+                                        : const Color(0xFF2D2926),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
                             _logEntry(completeWatch: true);
                           },
                           borderRadius: BorderRadius.circular(8),
@@ -2945,6 +3215,65 @@ class _MovieDetailsScreenState extends ConsumerState<MovieDetailsScreen> {
                 ),
 
                 const SizedBox(height: 14),
+
+                if (entry.isWatching && entry.progressSeconds != null && entry.progressSeconds! > 0) ...[
+                  GestureDetector(
+                    onTap: isMe ? () => _openMovieProgressSheet(entry) : null,
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.timer_outlined, size: 15, color: Color(0xFF2D2926)),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Left off at ${formatPlaybackTimestamp(entry.progressSeconds)} (${formatPlaybackClock(entry.progressSeconds)})',
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF2D2926),
+                                  ),
+                                ),
+                              ),
+                              if (isMe)
+                                const Text(
+                                  'Edit',
+                                  style: TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.primaryDark,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (computePlaybackRatio(entry.progressSeconds, entry.totalRuntimeSeconds) != null) ...[
+                            const SizedBox(height: 7),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: computePlaybackRatio(entry.progressSeconds, entry.totalRuntimeSeconds)!,
+                                backgroundColor: AppColors.surface,
+                                valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                                minHeight: 5,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
 
                 // Rating & Sentiment Highlights
                 Container(

@@ -73,6 +73,25 @@ void main() {
       );
     });
 
+    test('Normalizes custom scheme /watch-hive prefix, mindlens, and privacy routes', () {
+      expect(
+        normalizeIncomingRoute(Uri.parse('watchershive://watch-hive/details/movie/550?source=qr')),
+        equals('/details/movie/550?source=qr'),
+      );
+      expect(
+        normalizeIncomingRoute(Uri.parse('watchershive://watch-hive/privacy')),
+        equals('/privacy-policy'),
+      );
+      expect(
+        normalizeIncomingRoute(Uri.parse('watchershive://watch-hive')),
+        equals('/feed'),
+      );
+      expect(
+        normalizeIncomingRoute(Uri.parse('watchershive://mindlens')),
+        equals('/mindlens'),
+      );
+    });
+
     test('Pending deep link is consumed and reset', () {
       // First ensure clean state
       consumePendingDeepLink();

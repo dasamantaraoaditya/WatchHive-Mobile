@@ -6,6 +6,7 @@ import '../../../core/utils/error_handler.dart';
 import '../../../shared/models/user.dart';
 import '../../../shared/widgets/shared_widgets.dart';
 import '../providers/watchlist_provider.dart';
+import '../providers/suggestors_provider.dart';
 import '../repositories/entries_repository.dart';
 import '../screens/add_entry_sheet.dart';
 import '../screens/entries_screen.dart';
@@ -29,6 +30,7 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
   String? _watchlistId;
   String _searchQuery = '';
   String? _typeFilter;
+  String? _suggestedByFilter;
   String _sortBy = 'recent-desc';
 
   static const _watchlistSortOptions = [
@@ -286,13 +288,74 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
   }
 
 
+  List<WHSuggestorOption> _buildWatchlistSuggestorOptions(
+    List<Map<String, dynamic>> items,
+    List<WHSuggestorOption> apiSuggestors,
+  ) {
+    final map = <String, WHSuggestorOption>{};
+    for (final s in apiSuggestors) {
+      map[s.id] = WHSuggestorOption(
+        id: s.id,
+        username: s.username,
+        displayName: s.displayName,
+        profilePictureUrl: s.profilePictureUrl,
+        count: 0,
+        totalCount: s.totalCount,
+        isFollowing: s.isFollowing,
+        isFriend: s.isFriend,
+      );
+    }
+    for (final item in items) {
+      final sMap = item['suggestedByUser'] as Map<String, dynamic>?;
+      final sId = (sMap?['id'] as String?) ?? (item['suggestedByUserId'] as String?);
+      if (sId == null || sId.isEmpty) continue;
+      final existing = map[sId];
+      if (existing != null) {
+        map[sId] = WHSuggestorOption(
+          id: existing.id,
+          username: existing.username,
+          displayName: existing.displayName,
+          profilePictureUrl: existing.profilePictureUrl,
+          count: existing.count + 1,
+          totalCount: existing.totalCount,
+          isFollowing: existing.isFollowing,
+          isFriend: existing.isFriend,
+        );
+      } else if (sMap != null) {
+        map[sId] = WHSuggestorOption(
+          id: sId,
+          username: (sMap['username'] as String?) ?? '',
+          displayName: sMap['displayName'] as String?,
+          profilePictureUrl: sMap['profilePictureUrl'] as String?,
+          count: 1,
+          totalCount: 1,
+        );
+      }
+    }
+    final list = map.values.toList()
+      ..sort((a, b) {
+        if (b.count != a.count) return b.count.compareTo(a.count);
+        if (b.totalCount != a.totalCount) return b.totalCount.compareTo(a.totalCount);
+        return (a.displayName ?? a.username)
+            .toLowerCase()
+            .compareTo((b.displayName ?? b.username).toLowerCase());
+      });
+    return list;
+  }
+
   @override
   Widget build(BuildContext context) {
     final wlState = ref.watch(watchlistProvider);
+    final suggestorsAsync = ref.watch(suggestorsProvider);
     final items = wlState.items;
     final isLoading = wlState.isLoading;
     final error = wlState.error;
     _watchlistId = wlState.watchlistId;
+
+    final watchlistSuggestors = _buildWatchlistSuggestorOptions(
+      items,
+      mapSuggestorsForScope(suggestorsAsync.valueOrNull ?? const [], 'watchlist'),
+    );
 
     final filteredItems = items.where((raw) {
       final item = raw;
@@ -302,6 +365,15 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
             .toUpperCase();
         if (_typeFilter == 'MOVIE' && !rawType.contains('MOVIE')) return false;
         if (_typeFilter == 'TV_SHOW' && (!rawType.contains('TV') && !rawType.contains('SERIES'))) return false;
+      }
+      if (_suggestedByFilter != null) {
+        final sMap = item['suggestedByUser'] as Map<String, dynamic>?;
+        final suggestorId = (sMap?['id'] as String?) ?? (item['suggestedByUserId'] as String?);
+        if (_suggestedByFilter == 'any') {
+          if (suggestorId == null || suggestorId.isEmpty) return false;
+        } else if (suggestorId != _suggestedByFilter) {
+          return false;
+        }
       }
       if (_searchQuery.isEmpty) return true;
       final title = (item['title'] as String? ?? '').toLowerCase();
@@ -332,7 +404,8 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
       return 0;
     });
 
-    final hasActiveFilter = _searchQuery.trim().isNotEmpty || _typeFilter != null;
+    final hasActiveFilter =
+        _searchQuery.trim().isNotEmpty || _typeFilter != null || _suggestedByFilter != null;
 
     return Column(
       children: [
@@ -345,6 +418,10 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
           onSortChanged: (val) => setState(() => _sortBy = val),
           typeFilter: _typeFilter,
           onTypeFilterChanged: (val) => setState(() => _typeFilter = val),
+          suggestedByFilter: _suggestedByFilter,
+          onSuggestedByFilterChanged: (val) => setState(() => _suggestedByFilter = val),
+          suggestorOptions: watchlistSuggestors,
+          isSuggestorsLoading: suggestorsAsync.isLoading,
           count: filteredItems.length,
           countLabel: hasActiveFilter ? 'Matching Titles' : 'Saved Titles',
         ),
@@ -402,23 +479,44 @@ class _WatchlistTabState extends ConsumerState<WatchlistTab> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
-                                    _searchQuery.isNotEmpty ? Icons.search_off_rounded : Icons.bookmark_border,
+                                    hasActiveFilter ? Icons.search_off_rounded : Icons.bookmark_border,
                                     size: 48,
                                     color: AppColors.textMuted,
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    _searchQuery.isNotEmpty ? 'No matching watchlist items' : 'Your Watchlist is empty',
+                                    hasActiveFilter ? 'No matching watchlist items' : 'Your Watchlist is empty',
                                     style: const TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
                                     _searchQuery.isNotEmpty
                                         ? 'No items in your watchlist match "$_searchQuery"'
-                                        : 'Save movies & shows you want to watch later.',
+                                        : hasActiveFilter
+                                            ? 'No saved titles match the selected filters.'
+                                            : 'Save movies & shows you want to watch later.',
                                     style: const TextStyle(color: AppColors.textMuted, fontSize: 13),
                                     textAlign: TextAlign.center,
                                   ),
+                                  if (hasActiveFilter) ...[
+                                    const SizedBox(height: 16),
+                                    OutlinedButton.icon(
+                                      onPressed: () {
+                                        setState(() {
+                                          _searchQuery = '';
+                                          _typeFilter = null;
+                                          _suggestedByFilter = null;
+                                        });
+                                      },
+                                      icon: const Icon(Icons.clear_all_rounded, size: 18),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.textPrimary,
+                                        side: const BorderSide(color: AppColors.primary, width: 1.5),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                      label: const Text('Clear All Filters', style: TextStyle(fontWeight: FontWeight.w800)),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),

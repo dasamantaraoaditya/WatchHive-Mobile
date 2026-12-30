@@ -74,3 +74,54 @@ class GroupedSuggestion {
     );
   }
 }
+
+class SuggestorCounts {
+  final int watching;
+  final int history;
+  final int watchlist;
+  final int suggestions;
+  final int total;
+
+  const SuggestorCounts({
+    this.watching = 0,
+    this.history = 0,
+    this.watchlist = 0,
+    this.suggestions = 0,
+    this.total = 0,
+  });
+
+  factory SuggestorCounts.fromJson(Map<String, dynamic> json) {
+    return SuggestorCounts(
+      watching: (json['watching'] as num?)?.toInt() ?? 0,
+      history: (json['history'] as num?)?.toInt() ?? 0,
+      watchlist: (json['watchlist'] as num?)?.toInt() ?? 0,
+      suggestions: (json['suggestions'] as num?)?.toInt() ?? 0,
+      total: (json['total'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class SuggestorSummary {
+  final User user;
+  final bool isFollowing;
+  final bool isFriend;
+  final SuggestorCounts counts;
+
+  const SuggestorSummary({
+    required this.user,
+    this.isFollowing = false,
+    this.isFriend = true,
+    required this.counts,
+  });
+
+  factory SuggestorSummary.fromJson(Map<String, dynamic> json) {
+    return SuggestorSummary(
+      user: User.fromJson((json['user'] as Map<String, dynamic>?) ?? const {}),
+      isFollowing: json['isFollowing'] as bool? ?? false,
+      isFriend: json['isFriend'] as bool? ?? true,
+      counts: SuggestorCounts.fromJson(
+        (json['counts'] as Map<String, dynamic>?) ?? const {},
+      ),
+    );
+  }
+}

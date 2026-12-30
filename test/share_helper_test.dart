@@ -38,7 +38,7 @@ void main() {
 
       final didShare = await InstagramShareHelper.shareToStoriesOnIos(
         pngBytes: Uint8List.fromList([1, 2, 3]),
-        contentUrl: 'https://watchershive.com/movie/27205',
+        contentUrl: 'https://www.watchershive.com/movie/27205',
       );
       expect(didShare, isFalse);
     });

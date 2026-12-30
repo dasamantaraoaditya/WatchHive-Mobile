@@ -76,6 +76,7 @@ class EntriesRepository {
     String? type,
     String? search,
     bool? isWatching,
+    String? suggestedByUserId,
     String sortBy = 'loggedAt',
     String order = 'desc',
     int limit = 20,
@@ -90,6 +91,7 @@ class EntriesRepository {
           if (type != null) 'type': type,
           if (search != null) 'search': search,
           if (isWatching != null) 'isWatching': isWatching,
+          if (suggestedByUserId != null) 'suggestedByUserId': suggestedByUserId,
           if (userId != null) 'userId': userId,
           if (tmdbId != null) 'tmdbId': tmdbId,
           'sortBy': sortBy,
@@ -107,7 +109,7 @@ class EntriesRepository {
           (_currentUserId != null &&
               _currentUserId.isNotEmpty &&
               userId == _currentUserId);
-      if (offset == 0 && search == null && isOwnEntriesQuery) {
+      if (offset == 0 && search == null && suggestedByUserId == null && isOwnEntriesQuery) {
         _storage.cacheEntries(parsedEntries, isWatching: isWatching);
         final ownerId = (_currentUserId != null && _currentUserId.isNotEmpty)
             ? _currentUserId
@@ -124,12 +126,20 @@ class EntriesRepository {
     } catch (e) {
       // Check for cached entries fallback on offline/network errors
       if (_isNetworkError(e) || _connectivity?.isOnline == false) {
-        final cached = await _storage.getCachedEntries(
+        var cached = await _storage.getCachedEntries(
           isWatching: isWatching,
           type: type,
           userId: userId,
           userIds: userId == null ? _ownUserIds : null,
         );
+        if (suggestedByUserId != null) {
+          cached = cached.where((entry) {
+            if (suggestedByUserId == 'any') {
+              return entry.suggestedByUserId != null && entry.suggestedByUserId!.isNotEmpty;
+            }
+            return entry.suggestedByUserId == suggestedByUserId;
+          }).toList();
+        }
 
         if (cached.isNotEmpty) {
           return (
@@ -292,6 +302,70 @@ class EntriesRepository {
           );
         }
         await _storage.insertOrUpdateCachedEntry(updated);
+        return updated;
+      }
+      rethrow;
+    }
+  }
+
+  /// Update or clear the paused playback timestamp ("where I left off") on an entry.
+  Future<Entry> updateProgress(
+    String id, {
+    int? progressSeconds,
+    int? totalRuntimeSeconds,
+  }) async {
+    final payload = <String, dynamic>{
+      'progressSeconds': progressSeconds,
+      if (totalRuntimeSeconds != null) 'totalRuntimeSeconds': totalRuntimeSeconds,
+    };
+
+    if (_connectivity?.isOnline == false) {
+      final existing = await getEntryById(id);
+      final updated = existing.copyWith(
+        progressSeconds: progressSeconds,
+        clearProgressSeconds: progressSeconds == null,
+        totalRuntimeSeconds: totalRuntimeSeconds ?? existing.totalRuntimeSeconds,
+        isPendingSync: true,
+      );
+      await _storage.insertOrUpdateCachedEntry(updated);
+      if (!id.startsWith('offline_')) {
+        await _storage.enqueueSyncAction(
+          action: 'UPDATE_ENTRY',
+          entityId: id,
+          payload: payload,
+        );
+      }
+      return updated;
+    }
+
+    try {
+      final response = await _api.patch(ApiEndpoints.entryProgress(id), data: payload);
+      final body = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : throw const FormatException('Unexpected response while saving playback time.');
+      final entryMap = body['entry'] is Map
+          ? Map<String, dynamic>.from(body['entry'] as Map)
+          : body;
+      final entry = Entry.fromJson(entryMap);
+      await _storage.insertOrUpdateCachedEntry(entry);
+      return entry;
+    } catch (e) {
+      if (_isNetworkError(e) || (_connectivity?.isOnline == false)) {
+        final existing = await getEntryById(id);
+        final updated = existing.copyWith(
+          progressSeconds: progressSeconds,
+          clearProgressSeconds: progressSeconds == null,
+          totalRuntimeSeconds: totalRuntimeSeconds ?? existing.totalRuntimeSeconds,
+          isPendingSync: true,
+        );
+        await _storage.insertOrUpdateCachedEntry(updated);
+        if (!id.startsWith('offline_')) {
+          await _storage.enqueueSyncAction(
+            action: 'UPDATE_ENTRY',
+            entityId: id,
+            payload: payload,
+          );
+        }
         return updated;
       }
       rethrow;

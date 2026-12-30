@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
+import 'shared_widgets.dart' show WHAvatar;
 import 'wh_bee_loader.dart';
 
 class WHSortOption {
@@ -24,6 +25,28 @@ class WHTypeFilterOption {
   });
 }
 
+class WHSuggestorOption {
+  final String id;
+  final String username;
+  final String? displayName;
+  final String? profilePictureUrl;
+  final int count;
+  final int totalCount;
+  final bool isFollowing;
+  final bool isFriend;
+
+  const WHSuggestorOption({
+    required this.id,
+    required this.username,
+    this.displayName,
+    this.profilePictureUrl,
+    this.count = 0,
+    this.totalCount = 0,
+    this.isFollowing = false,
+    this.isFriend = true,
+  });
+}
+
 class WHFilterBar extends StatefulWidget {
   final String search;
   final ValueChanged<String>? onSearchChanged;
@@ -34,6 +57,10 @@ class WHFilterBar extends StatefulWidget {
   final String? typeFilter;
   final ValueChanged<String?>? onTypeFilterChanged;
   final List<WHTypeFilterOption>? typeOptions;
+  final String? suggestedByFilter;
+  final ValueChanged<String?>? onSuggestedByFilterChanged;
+  final List<WHSuggestorOption> suggestorOptions;
+  final bool isSuggestorsLoading;
   final int? count;
   final String countLabel;
   final bool isLoading;
@@ -49,6 +76,10 @@ class WHFilterBar extends StatefulWidget {
     this.typeFilter,
     this.onTypeFilterChanged,
     this.typeOptions,
+    this.suggestedByFilter,
+    this.onSuggestedByFilterChanged,
+    this.suggestorOptions = const [],
+    this.isSuggestorsLoading = false,
     this.count,
     this.countLabel = 'items',
     this.isLoading = false,
@@ -216,6 +247,317 @@ class _WHFilterBarState extends State<WHFilterBar> {
     );
   }
 
+  void _showSuggestorPicker(BuildContext context) {
+    String friendSearch = '';
+    final totalInTab = widget.suggestorOptions.fold<int>(0, (sum, s) => sum + s.count);
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final q = friendSearch.trim().toLowerCase();
+          final filteredFriends = q.isEmpty
+              ? widget.suggestorOptions
+              : widget.suggestorOptions
+                  .where((u) =>
+                      u.username.toLowerCase().contains(q) ||
+                      (u.displayName?.toLowerCase().contains(q) ?? false))
+                  .toList();
+
+          return Material(
+            color: AppColors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            clipBehavior: Clip.antiAlias,
+            child: SafeArea(
+              top: false,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: 36,
+                              height: 4,
+                              margin: const EdgeInsets.only(bottom: 14),
+                              decoration: BoxDecoration(
+                                color: AppColors.border,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              const Icon(Icons.recommend_rounded, size: 20, color: AppColors.primaryDark),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'SUGGESTED TO ME BY',
+                                style: TextStyle(
+                                  fontFamily: 'Inter',
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.9,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              const Spacer(),
+                              if (widget.suggestedByFilter != null)
+                                TextButton(
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    widget.onSuggestedByFilterChanged?.call(null);
+                                  },
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: AppColors.textPrimary,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    'Clear',
+                                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+                                  ),
+                                ),
+                              IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textSecondary),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => Navigator.pop(ctx),
+                              ),
+                            ],
+                          ),
+                          if (widget.suggestorOptions.length > 3) ...[
+                            const SizedBox(height: 10),
+                            Container(
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: AppColors.background,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+                              ),
+                              child: TextField(
+                                onChanged: (val) => setModalState(() => friendSearch = val),
+                                style: const TextStyle(fontFamily: 'Inter', fontSize: 13, color: AppColors.textPrimary),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  hintText: 'Find a friend...',
+                                  hintStyle: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: AppColors.textMuted),
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.border),
+                    Flexible(
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        children: [
+                          ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                            leading: const Icon(Icons.grid_view_rounded, size: 18, color: AppColors.textPrimary),
+                            title: const Text(
+                              'All Titles',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            trailing: widget.suggestedByFilter == null
+                                ? const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20)
+                                : null,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            tileColor: widget.suggestedByFilter == null
+                                ? AppColors.primary.withValues(alpha: 0.12)
+                                : Colors.transparent,
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              widget.onSuggestedByFilterChanged?.call(null);
+                            },
+                          ),
+                          ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                            leading: const Icon(Icons.auto_awesome_rounded, size: 18, color: AppColors.primaryDark),
+                            title: const Text(
+                              'All Friend Suggestions',
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (totalInTab > 0)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '$totalInTab',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                if (widget.suggestedByFilter == 'any') ...[
+                                  const SizedBox(width: 6),
+                                  const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20),
+                                ],
+                              ],
+                            ),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            tileColor: widget.suggestedByFilter == 'any'
+                                ? AppColors.primary.withValues(alpha: 0.12)
+                                : Colors.transparent,
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              widget.onSuggestedByFilterChanged?.call('any');
+                            },
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 8),
+                            child: Divider(height: 1, color: AppColors.border),
+                          ),
+                          if (widget.isSuggestorsLoading && widget.suggestorOptions.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(20),
+                              child: Center(
+                                child: Text(
+                                  'Loading friends...',
+                                  style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                                ),
+                              ),
+                            )
+                          else if (filteredFriends.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Center(
+                                child: Text(
+                                  widget.suggestorOptions.isEmpty
+                                      ? 'No friend suggestions recorded yet.'
+                                      : 'No friends matching "$friendSearch"',
+                                  style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            )
+                          else
+                            ...filteredFriends.map((friend) {
+                              final isSelected = widget.suggestedByFilter == friend.id;
+                              final displayName = (friend.displayName?.trim().isNotEmpty ?? false)
+                                  ? friend.displayName!
+                                  : friend.username;
+                              return Opacity(
+                                opacity: friend.count > 0 ? 1.0 : 0.65,
+                                child: ListTile(
+                                  dense: true,
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                  leading: WHAvatar(
+                                    imageUrl: friend.profilePictureUrl,
+                                    name: displayName,
+                                    radius: 17,
+                                  ),
+                                  title: Text(
+                                    displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 13.5,
+                                      fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    !friend.isFriend && friend.count > 0
+                                        ? '@${friend.username} · Past suggestor'
+                                        : '@${friend.username}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 11.5,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: friend.count > 0
+                                              ? AppColors.primary
+                                              : AppColors.border.withValues(alpha: 0.5),
+                                          borderRadius: BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          '${friend.count}',
+                                          style: TextStyle(
+                                            fontFamily: 'Inter',
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w900,
+                                            color: friend.count > 0
+                                                ? AppColors.textPrimary
+                                                : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isSelected) ...[
+                                        const SizedBox(width: 6),
+                                        const Icon(Icons.check_circle_rounded, color: AppColors.primary, size: 20),
+                                      ],
+                                    ],
+                                  ),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  tileColor: isSelected
+                                      ? AppColors.primary.withValues(alpha: 0.12)
+                                      : Colors.transparent,
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    widget.onSuggestedByFilterChanged?.call(friend.id);
+                                  },
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentOption = widget.sortOptions.firstWhere(
@@ -323,69 +665,178 @@ class _WHFilterBarState extends State<WHFilterBar> {
             ],
           ),
 
-          // Type Filter Chips Row (if onTypeFilterChanged is provided)
-          if (widget.onTypeFilterChanged != null) ...[
+          // Type + Suggested By Filter Chips Row
+          if (widget.onTypeFilterChanged != null || widget.onSuggestedByFilterChanged != null) ...[
             const SizedBox(height: 8),
             SizedBox(
-              height: 32,
-              child: ListView.separated(
+              height: 34,
+              child: ListView(
                 scrollDirection: Axis.horizontal,
-                itemCount: typeOptions.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 6),
-                itemBuilder: (context, index) {
-                  final opt = typeOptions[index];
-                  final isSelected = widget.typeFilter == opt.value || (widget.typeFilter == null && opt.value == null);
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => widget.onTypeFilterChanged?.call(opt.value),
-                      borderRadius: BorderRadius.circular(10),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: isSelected ? AppColors.primary : AppColors.surface,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isSelected ? AppColors.primary : AppColors.border,
-                            width: 1,
-                          ),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: AppColors.primary.withValues(alpha: 0.25),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 1.5),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (opt.icon != null) ...[
-                              Icon(
-                                opt.icon,
-                                size: 14,
-                                color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                children: [
+                  if (widget.onTypeFilterChanged != null)
+                    ...List.generate(typeOptions.length, (index) {
+                      final opt = typeOptions[index];
+                      final isSelected = widget.typeFilter == opt.value || (widget.typeFilter == null && opt.value == null);
+                      return Padding(
+                        padding: EdgeInsets.only(right: index < typeOptions.length - 1 ? 6 : 0),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => widget.onTypeFilterChanged?.call(opt.value),
+                            borderRadius: BorderRadius.circular(10),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isSelected ? AppColors.primary : AppColors.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isSelected ? AppColors.primary : AppColors.border,
+                                  width: 1,
+                                ),
+                                boxShadow: isSelected
+                                    ? [
+                                        BoxShadow(
+                                          color: AppColors.primary.withValues(alpha: 0.25),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1.5),
+                                        ),
+                                      ]
+                                    : null,
                               ),
-                              const SizedBox(width: 5),
-                            ],
-                            Text(
-                              opt.label,
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 11.5,
-                                fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
-                                color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (opt.icon != null) ...[
+                                    Icon(
+                                      opt.icon,
+                                      size: 14,
+                                      color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Text(
+                                    opt.label,
+                                    style: TextStyle(
+                                      fontFamily: 'Inter',
+                                      fontSize: 11.5,
+                                      fontWeight: isSelected ? FontWeight.w900 : FontWeight.w600,
+                                      color: isSelected ? AppColors.textPrimary : AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
+                      );
+                    }),
+                  if (widget.onTypeFilterChanged != null && widget.onSuggestedByFilterChanged != null)
+                    Container(
+                      width: 1,
+                      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      color: AppColors.border,
                     ),
-                  );
-                },
+                  if (widget.onSuggestedByFilterChanged != null)
+                    Builder(
+                      builder: (context) {
+                        final activeId = widget.suggestedByFilter;
+                        final isActive = activeId != null;
+                        final selectedFriend = (isActive && activeId != 'any')
+                            ? widget.suggestorOptions.where((u) => u.id == activeId).firstOrNull
+                            : null;
+                        final chipLabel = selectedFriend != null
+                            ? 'From ${(selectedFriend.displayName?.trim().isNotEmpty ?? false) ? selectedFriend.displayName : "@${selectedFriend.username}"}'
+                            : (activeId == 'any'
+                                ? 'All Suggestions'
+                                : (isActive ? 'Filtered Suggestor' : 'Suggested by'));
+
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () => _showSuggestorPicker(context),
+                            borderRadius: BorderRadius.circular(10),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: EdgeInsets.fromLTRB(10, 6, isActive ? 6 : 8, 6),
+                              decoration: BoxDecoration(
+                                color: isActive ? AppColors.primary : AppColors.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isActive
+                                      ? AppColors.primary
+                                      : AppColors.primary.withValues(alpha: 0.4),
+                                  width: 1,
+                                ),
+                                boxShadow: isActive
+                                    ? [
+                                        BoxShadow(
+                                          color: AppColors.primary.withValues(alpha: 0.25),
+                                          blurRadius: 4,
+                                          offset: const Offset(0, 1.5),
+                                        ),
+                                      ]
+                                    : null,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (selectedFriend != null) ...[
+                                    WHAvatar(
+                                      imageUrl: selectedFriend.profilePictureUrl,
+                                      name: selectedFriend.displayName ?? selectedFriend.username,
+                                      radius: 8.5,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ] else ...[
+                                    Icon(
+                                      activeId == 'any' ? Icons.auto_awesome_rounded : Icons.recommend_outlined,
+                                      size: 14,
+                                      color: isActive ? AppColors.textPrimary : AppColors.primaryDark,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 140),
+                                    child: Text(
+                                      chipLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontSize: 11.5,
+                                        fontWeight: isActive ? FontWeight.w900 : FontWeight.w700,
+                                        color: isActive ? AppColors.textPrimary : AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  if (isActive)
+                                    GestureDetector(
+                                      onTap: () => widget.onSuggestedByFilterChanged?.call(null),
+                                      child: const Padding(
+                                        padding: EdgeInsets.all(2),
+                                        child: Icon(
+                                          Icons.close_rounded,
+                                          size: 14,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    const Icon(
+                                      Icons.arrow_drop_down_rounded,
+                                      size: 17,
+                                      color: AppColors.primaryDark,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
               ),
             ),
           ],
